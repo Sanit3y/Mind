@@ -2,7 +2,7 @@
 // Pages are fetched fresh when online (so updates show up right away) and
 // fall back to the saved copy when offline. Anything on another site,
 // including the AI and sign-in servers, is never touched or saved.
-const CACHE = "mind-v3.9";
+const CACHE = "mind-v4.0";
 const SHELL = ["./", "manifest.json", "icons/icon.svg", "icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {

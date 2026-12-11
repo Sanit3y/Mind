@@ -1,9 +1,11 @@
 import { APP_VERSION, CHANGELOG } from "./changelog";
-import { ChatError, PROVIDERS, streamReply, type Provider, type Turn } from "./ai";
+import { ChatError, PROVIDERS, createImage, streamReply, type Img, type Provider, type Turn } from "./ai";
 import { supabase, type Profile } from "./account";
 import { pickGreeting } from "./greetings";
 import { Tinkz } from "./tinkz";
 import { lock, unlock } from "./vault";
+import { createLoader } from "./loader";
+import { listChats, loadTurns, removeAll, removeChat, saveChat, type Chat, type ChatMeta } from "./history";
 
 const SYSTEM =
   "You are Mind, an AI assistant made by Thought. Be warm, clear and concise. " +
@@ -49,6 +51,10 @@ const greetingEl = $("greeting");
 const composer = $<HTMLFormElement>("composer");
 const promptEl = $<HTMLTextAreaElement>("prompt");
 const sendBtn = $<HTMLButtonElement>("send");
+const imageBtn = $<HTMLButtonElement>("image-toggle");
+const drawer = $("drawer");
+const drawerBackdrop = $("drawer-backdrop");
+const historyList = $("history-list");
 
 const welcomeTinkz = new Tinkz();
 $("welcome-tinkz").append(welcomeTinkz.stage);
@@ -63,6 +69,9 @@ let pendingPassword = ""; // held briefly after sign-in if the key still needs s
 
 let session: { provider: Provider; key: string } | null = null;
 let history: Turn[] = [];
+let owner = "local"; // whose chats these are: the account id, or "local"
+let currentChat: Chat | null = null;
+let imageMode = false;
 let busy = false;
 
 const userName = () => localStorage.getItem(STORE_NAME) ?? "";
@@ -88,6 +97,8 @@ function startSession(name: string, apiKey: string, provider: Provider) {
   localStorage.setItem(STORE_KEY, apiKey);
   localStorage.setItem(STORE_PROVIDER, provider);
   session = { provider, key: apiKey };
+  imageMode = false;
+  syncImageButton();
   pendingPassword = "";
   fPassword.value = "";
   fKey.value = "";
@@ -193,6 +204,7 @@ async function handleAuth() {
     });
     if (error) return say(authMsg, error.message, true);
     localStorage.setItem(STORE_HAS_ACCOUNT, "1");
+    owner = data.user?.id ?? "local";
     if (!data.session) {
       fPassword.value = "";
       return setMode("signin", `Almost there! We sent a link to ${email}. Confirm it, then sign in here.`);
@@ -204,6 +216,7 @@ async function handleAuth() {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return say(authMsg, error.message, true);
     localStorage.setItem(STORE_HAS_ACCOUNT, "1");
+    owner = data.user.id;
     const profile = (data.user.user_metadata ?? {}) as Profile;
     const unlocked = profile.key_locked ? await unlock(profile.key_locked, password) : null;
     if (unlocked) return startSession(profile.name || email.split("@")[0], unlocked, asProvider(profile.provider));
@@ -289,7 +302,9 @@ $("settings-back").addEventListener("click", () => show("chat"));
 
 $("sign-out").addEventListener("click", async () => {
   if (supabase) await supabase.auth.signOut().catch(() => {});
+  else await removeAll(owner); // "Forget me" in this-browser-only mode
   clearDevice();
+  currentChat = null;
   openWelcome(supabase ? "signin" : "local");
 });
 
@@ -297,6 +312,7 @@ $("sign-out").addEventListener("click", async () => {
 
 function newChat() {
   if (busy) return;
+  currentChat = null;
   history = [];
   messagesEl.replaceChildren(greetingEl);
   const name = userName();
@@ -312,51 +328,112 @@ function newChat() {
   promptEl.focus();
 }
 
-function addBubble(role: "user" | "assistant", text = "") {
+interface Live { el: HTMLElement; body: HTMLElement; setLabel(l: string): void; done(): void }
+
+/** A chat bubble. Pass `status` (e.g. "Thinking") to show the spinning loader inside it. */
+function addBubble(role: "user" | "assistant", text = "", status = ""): Live {
   const el = document.createElement("div");
   el.className = `bubble ${role}`;
-  el.textContent = text;
+  let setLabel = (_: string) => {};
+  let loader: HTMLElement | null = null;
+  if (status) {
+    const l = createLoader(status);
+    loader = l.el;
+    setLabel = l.setLabel;
+    el.append(loader);
+  }
+  const body = document.createElement("div");
+  body.className = "body";
+  body.textContent = text;
+  el.append(body);
   messagesEl.append(el);
   el.scrollIntoView({ block: "end" });
-  return el;
+  return { el, body, setLabel, done: () => loader?.remove() };
+}
+
+function renderImages(parent: HTMLElement, images: Img[]) {
+  for (const img of images) {
+    const src = `data:${img.mime};base64,${img.data}`;
+    const fig = document.createElement("figure");
+    fig.className = "pic";
+    const image = document.createElement("img");
+    image.src = src;
+    image.alt = "An image made by Mind";
+    image.addEventListener("load", () => parent.scrollIntoView({ block: "end" }));
+    const save = document.createElement("a");
+    save.href = src;
+    save.download = `mind-image.${img.mime.split("/")[1] || "png"}`;
+    save.textContent = "Save image";
+    fig.append(image, save);
+    parent.append(fig);
+  }
+}
+
+function showNote(text: string) {
+  greetingEl.hidden = true;
+  addBubble("assistant", text).el.classList.add("note");
+}
+
+async function persist(chat: Chat) {
+  if (chat.turns.length === 0) return;
+  chat.title = (chat.turns.find((t) => t.role === "user")?.text ?? "Chat").slice(0, 60);
+  chat.updated = Date.now();
+  await saveChat(chat);
+  if (!drawer.hidden) void renderHistoryList();
 }
 
 async function send(text: string) {
   if (!session || busy) return;
+  const makeImage = imageMode;
   busy = true;
   sendBtn.disabled = true;
   greetingEl.hidden = true;
   chatTinkz.setWorking(true);
 
+  if (!currentChat) {
+    currentChat = { id: crypto.randomUUID(), owner, title: "", created: Date.now(), updated: Date.now(), turns: [] };
+    history = currentChat.turns;
+  }
+  const chat = currentChat;
+
   addBubble("user", text);
   history.push({ role: "user", text });
-  const reply = addBubble("assistant");
-  reply.classList.add("pending");
+  const reply = addBubble("assistant", "", makeImage ? "Creating image" : "Thinking");
 
   try {
-    const system = `${SYSTEM}\n\nUser's name: ${userName()}`;
-    let got = "";
-    const result = await streamReply(session.provider, session.key, system, history, (delta) => {
-      got += delta;
-      reply.classList.remove("pending");
-      reply.textContent = got;
-      reply.scrollIntoView({ block: "end" });
-    });
-    reply.classList.remove("pending");
-
-    if (result.refused && !got) {
-      reply.classList.add("note");
-      reply.textContent = "Mind can't help with that one.";
-      history.pop();
+    if (makeImage) {
+      const made = await createImage(session.key, text);
+      reply.done();
+      reply.body.textContent = made.text;
+      renderImages(reply.el, made.images);
+      history.push({ role: "assistant", text: made.text, images: made.images });
     } else {
-      history.push({ role: "assistant", text: got });
-      if (result.truncated) reply.textContent += "\n\n[Reply cut off: it hit the length limit.]";
+      const system = `${SYSTEM}\n\nUser's name: ${userName()}`;
+      let got = "";
+      const result = await streamReply(session.provider, session.key, system, history, (delta) => {
+        if (!got) reply.setLabel("Responding");
+        got += delta;
+        reply.body.textContent = got;
+        reply.el.scrollIntoView({ block: "end" });
+      });
+      reply.done();
+
+      if (result.refused && !got) {
+        reply.el.classList.add("note");
+        reply.body.textContent = "Mind can't help with that one.";
+        history.pop();
+      } else {
+        history.push({ role: "assistant", text: got });
+        if (result.truncated) reply.body.textContent += "\n\n[Reply cut off: it hit the length limit.]";
+      }
     }
+    await persist(chat);
   } catch (err) {
-    reply.classList.remove("pending");
-    reply.classList.add("note");
-    reply.textContent = err instanceof ChatError ? err.message : "Something went wrong. Try again.";
+    reply.done();
+    reply.el.classList.add("note");
+    reply.body.textContent = err instanceof ChatError ? err.message : "Something went wrong. Try again.";
     history.pop();
+    await persist(chat);
   } finally {
     busy = false;
     chatTinkz.setWorking(false);
@@ -364,6 +441,100 @@ async function send(text: string) {
     promptEl.focus();
   }
 }
+
+// --- image mode -------------------------------------------------------------
+
+function syncImageButton() {
+  imageBtn.classList.toggle("on", imageMode);
+  imageBtn.classList.toggle("unavailable", session?.provider !== "gemini");
+  imageBtn.setAttribute("aria-pressed", String(imageMode));
+  promptEl.placeholder = imageMode ? "Describe the image you want…" : "Ask Mind anything…";
+}
+
+imageBtn.addEventListener("click", () => {
+  if (session?.provider !== "gemini") {
+    showNote("Mind 4 makes images with a Gemini key. Switch to Gemini in Settings to try it.");
+    return;
+  }
+  imageMode = !imageMode;
+  syncImageButton();
+  promptEl.focus();
+});
+
+// --- history drawer ---------------------------------------------------------
+
+async function renderHistoryList() {
+  const chats = await listChats(owner);
+  historyList.replaceChildren();
+  if (!chats.length) {
+    historyList.append(Object.assign(document.createElement("li"), { className: "empty", textContent: "No chats yet. Say hi to Mind!" }));
+    return;
+  }
+  for (const c of chats) {
+    const li = document.createElement("li");
+    if (c.id === currentChat?.id) li.className = "current";
+    const open = document.createElement("button");
+    open.className = "open";
+    open.append(
+      Object.assign(document.createElement("span"), { className: "t", textContent: c.title || "Chat" }),
+      Object.assign(document.createElement("span"), {
+        className: "d",
+        textContent: new Date(c.updated).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+      }),
+    );
+    open.addEventListener("click", () => void openChat(c));
+    const del = document.createElement("button");
+    del.className = "del";
+    del.setAttribute("aria-label", `Delete chat: ${c.title}`);
+    del.textContent = "\u00d7";
+    del.addEventListener("click", async () => {
+      await removeChat(c.id);
+      if (currentChat?.id === c.id) newChat();
+      void renderHistoryList();
+    });
+    li.append(open, del);
+    historyList.append(li);
+  }
+}
+
+async function openChat(meta: ChatMeta) {
+  if (busy) return;
+  const turns = await loadTurns(meta.id);
+  currentChat = { ...meta, turns };
+  history = turns;
+  messagesEl.replaceChildren(greetingEl);
+  greetingEl.hidden = true;
+  for (const t of turns) {
+    const b = addBubble(t.role, t.text);
+    if (t.images?.length) renderImages(b.el, t.images);
+  }
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  closeDrawer();
+  promptEl.focus();
+}
+
+function openDrawer() {
+  void renderHistoryList();
+  drawer.hidden = false;
+  drawerBackdrop.hidden = false;
+}
+function closeDrawer() {
+  drawer.hidden = true;
+  drawerBackdrop.hidden = true;
+}
+
+$("open-history").addEventListener("click", openDrawer);
+$("drawer-close").addEventListener("click", closeDrawer);
+drawerBackdrop.addEventListener("click", closeDrawer);
+$("drawer-new").addEventListener("click", () => { newChat(); closeDrawer(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !drawer.hidden) closeDrawer(); });
+
+$("clear-history").addEventListener("click", async () => {
+  if (!confirm("Delete all saved chats on this device? This can't be undone.")) return;
+  await removeAll(owner);
+  currentChat = null;
+  say(settingsMsg, "Chat history deleted.");
+});
 
 composer.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -400,7 +571,8 @@ function renderChangelog() {
   CHANGELOG.forEach((rel, i) => {
     const sec = document.createElement("section");
     const h = document.createElement("h3");
-    h.textContent = `${rel.title}: v${rel.version}`;
+    h.textContent = rel.headline ?? `${rel.title}: v${rel.version}`;
+    if (rel.headline) h.append(Object.assign(document.createElement("span"), { className: "ver", textContent: `v${rel.version}` }));
     if (i === 0) {
       const tag = document.createElement("span");
       tag.className = "tag";
@@ -442,6 +614,7 @@ async function boot() {
 
   const { data } = await supabase.auth.getSession();
   const user = data.session?.user;
+  if (user) owner = user.id;
   if (user && savedKey) {
     const profile = (user.user_metadata ?? {}) as Profile;
     return startSession(profile.name || userName(), savedKey, asProvider(profile.provider));

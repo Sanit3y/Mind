@@ -1,7 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 export type Provider = "claude" | "gemini";
-export interface Turn { role: "user" | "assistant"; text: string }
+export interface Img { mime: string; data: string } // data = base64
+export interface Turn { role: "user" | "assistant"; text: string; images?: Img[] }
+/** What the AI sees for a turn: images aren't sent back, so say one was made. */
+const turnText = (t: Turn) => t.text || (t.images?.length ? "(Mind created an image.)" : "(no text)");
 export interface Result { refused: boolean; truncated: boolean }
 
 /** An error with a message that's safe to show the user. */
@@ -69,7 +72,7 @@ async function claude(apiKey: string, system: string, turns: Turn[], onText: (d:
       // If a request is declined, the API retries it on a suitable fallback model.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      messages: turns.map((t) => ({ role: t.role, content: t.text })),
+      messages: turns.map((t) => ({ role: t.role, content: turnText(t) })),
     });
     stream.on("text", onText);
     const final = await stream.finalMessage();
@@ -95,7 +98,7 @@ async function gemini(apiKey: string, system: string, turns: Turn[], onText: (d:
         headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
-          contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] })),
+          contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: turnText(t) }] })),
         }),
       },
     );
@@ -103,14 +106,7 @@ async function gemini(apiKey: string, system: string, turns: Turn[], onText: (d:
     throw new ChatError("Couldn't reach the API. Check your connection.");
   }
 
-  if (!res.ok) {
-    let detail = "";
-    try { detail = (await res.json())?.error?.message ?? ""; } catch { /* not JSON */ }
-    if (res.status === 400 && /api key/i.test(detail)) throw new ChatError("That API key didn't work. Change it in Settings.", true);
-    if (res.status === 401 || res.status === 403) throw new ChatError("That API key didn't work. Change it in Settings.", true);
-    if (res.status === 429) throw new ChatError("Slow down a little: rate limit reached. Try again in a moment.");
-    throw new ChatError(`Something went wrong (${res.status}): ${detail || "unknown error"}`);
-  }
+  if (!res.ok) await geminiFail(res);
   if (!res.body) throw new ChatError("Couldn't read the reply.");
 
   const result: Result = { refused: false, truncated: false };
@@ -139,4 +135,72 @@ async function gemini(apiKey: string, system: string, turns: Turn[], onText: (d:
   }
   handle(buffer);
   return result;
+}
+
+async function geminiFail(res: Response, forImages = false): Promise<never> {
+  let detail = "";
+  try { detail = (await res.json())?.error?.message ?? ""; } catch { /* not JSON */ }
+  if (res.status === 400 && /api key/i.test(detail)) throw new ChatError("That API key didn't work. Change it in Settings.", true);
+  if (forImages && (res.status === 429 || res.status === 403 || /billing|free tier|quota/i.test(detail)))
+    throw new ChatError("Google wouldn't make that image. Image creation often isn't included in the free Gemini plan, so your key may need billing turned on, or you may have hit today's limit.");
+  if (res.status === 401 || res.status === 403) throw new ChatError("That API key didn't work. Change it in Settings.", true);
+  if (res.status === 429) throw new ChatError("Slow down a little: rate limit reached. Try again in a moment.");
+  throw new ChatError(`Something went wrong (${res.status}): ${detail || "unknown error"}`);
+}
+
+// --- Images (Gemini) --------------------------------------------------------
+
+const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta";
+let imageModel: string | null = null;
+
+/** Ask Google which image model this key can use, so we never rely on an old name. */
+async function findImageModel(apiKey: string): Promise<string> {
+  if (imageModel) return imageModel;
+  let res: Response;
+  try {
+    res = await fetch(`${GEMINI_API}/models?pageSize=200`, { headers: { "x-goog-api-key": apiKey } });
+  } catch {
+    throw new ChatError("Couldn't reach the API. Check your connection.");
+  }
+  if (!res.ok) await geminiFail(res, true);
+  const list: { name: string; supportedGenerationMethods?: string[] }[] = (await res.json()).models ?? [];
+  const found = list
+    .filter((m) => /image/i.test(m.name) && !/imagen/i.test(m.name) && m.supportedGenerationMethods?.includes("generateContent"))
+    .map((m) => m.name.replace(/^models\//, ""))
+    // finished models before previews, then the highest version first
+    .sort((a, b) => Number(/preview|exp/.test(a)) - Number(/preview|exp/.test(b)) || b.localeCompare(a, undefined, { numeric: true }));
+  if (!found.length) throw new ChatError("This Gemini key can't make images. Check that image creation is turned on for your Google account.");
+  return (imageModel = found[0]);
+}
+
+export async function createImage(apiKey: string, prompt: string): Promise<{ text: string; images: Img[] }> {
+  const model = await findImageModel(apiKey);
+  let res: Response;
+  try {
+    res = await fetch(`${GEMINI_API}/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+      }),
+    });
+  } catch {
+    throw new ChatError("Couldn't reach the API. Check your connection.");
+  }
+  if (!res.ok) {
+    if (res.status === 404) imageModel = null; // the model went away; look again next time
+    await geminiFail(res, true);
+  }
+  const json = await res.json();
+  if (json.promptFeedback?.blockReason) throw new ChatError("Mind can't make that one. Try describing it a different way.");
+  const text: string[] = [];
+  const images: Img[] = [];
+  for (const part of json.candidates?.[0]?.content?.parts ?? []) {
+    const inline = part.inlineData ?? part.inline_data;
+    if (inline?.data) images.push({ mime: inline.mimeType ?? inline.mime_type ?? "image/png", data: inline.data });
+    else if (typeof part.text === "string") text.push(part.text);
+  }
+  if (!images.length) throw new ChatError(text.join("").trim() || "Mind couldn't make an image from that. Try describing it differently.");
+  return { text: text.join("").trim(), images };
 }

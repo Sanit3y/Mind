@@ -81,6 +81,8 @@
           <input id="s-password" type="password" placeholder="Needed only to change your key" />
         </div>
 
+        <button id="clear-history" type="button" class="ghost danger">Delete chat history on this device</button>
+
         <p id="settings-msg" class="msg" hidden></p>
         <button type="submit">Save</button>
         <div class="row">
@@ -93,7 +95,11 @@
     <!-- Chat -->
     <section id="chat" class="screen" hidden>
       <header class="topbar">
-        <span class="logo-small">Mind</span>
+        <div class="left">
+          <button id="open-history" class="ghost">History</button>
+          <span class="logo-small">Mind</span>
+          <span id="model-chip" class="chip">Mind 4 Shockwave</span>
+        </div>
         <div class="actions">
           <button id="whats-new" class="ghost">What's new</button>
           <button id="new-chat" class="ghost">New chat</button>
@@ -108,10 +114,25 @@
       <div id="chat-tinkz"></div>
 
       <form id="composer">
+        <button id="image-toggle" type="button" class="imgbtn" aria-pressed="false" title="Create an image">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>
+          <span>Image</span>
+        </button>
         <textarea id="prompt" rows="1" placeholder="Ask Mind anything…"></textarea>
         <button id="send" type="submit">Send</button>
       </form>
     </section>
+
+    <div id="drawer-backdrop" hidden></div>
+    <aside id="drawer" hidden aria-label="Chat history">
+      <div class="modal-head">
+        <h2>History</h2>
+        <button id="drawer-close" class="ghost" aria-label="Close">&times;</button>
+      </div>
+      <button id="drawer-new" class="drawer-new">+ New chat</button>
+      <ul id="history-list"></ul>
+      <p class="hint">Chats are saved on this device only.</p>
+    </aside>
 
     <dialog id="whatsnew-modal">
       <div class="modal-head">
