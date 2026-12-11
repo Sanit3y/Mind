@@ -16,6 +16,9 @@ const STORE_KEY = "mind.apiKey";
 const STORE_NAME = "mind.name";
 const STORE_PROVIDER = "mind.provider";
 const STORE_SEEN = "mind.seenVersion";
+
+/** Shown in the chat whenever something goes wrong. */
+const ERROR_TEXT = "Ack! We hit a roadblock - Something went wrong, try refreshing or trying again, 556.";
 const STORE_WELCOMED = "mind.welcomed";
 const STORE_HAS_ACCOUNT = "mind.hasAccount";
 
@@ -431,7 +434,9 @@ async function send(text: string) {
   } catch (err) {
     reply.done();
     reply.el.classList.add("note");
-    reply.body.textContent = err instanceof ChatError ? err.message : "Something went wrong. Try again.";
+    console.error("Mind error:", err); // the real reason, for debugging
+    // Blocked requests keep their own wording; everything else is the roadblock message.
+    reply.body.textContent = err instanceof ChatError && err.soft ? err.message : ERROR_TEXT;
     history.pop();
     await persist(chat);
   } finally {

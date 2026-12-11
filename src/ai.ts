@@ -9,7 +9,7 @@ export interface Result { refused: boolean; truncated: boolean }
 
 /** An error with a message that's safe to show the user. */
 export class ChatError extends Error {
-  constructor(message: string, readonly badKey = false) { super(message); }
+  constructor(message: string, readonly badKey = false, readonly soft = false) { super(message); }
 }
 
 // Key formats change over time, so we don't insist on a prefix. We only reject
@@ -193,7 +193,7 @@ export async function createImage(apiKey: string, prompt: string): Promise<{ tex
     await geminiFail(res, true);
   }
   const json = await res.json();
-  if (json.promptFeedback?.blockReason) throw new ChatError("Mind can't make that one. Try describing it a different way.");
+  if (json.promptFeedback?.blockReason) throw new ChatError("Mind can't make that one. Try describing it a different way.", false, true);
   const text: string[] = [];
   const images: Img[] = [];
   for (const part of json.candidates?.[0]?.content?.parts ?? []) {
@@ -201,6 +201,6 @@ export async function createImage(apiKey: string, prompt: string): Promise<{ tex
     if (inline?.data) images.push({ mime: inline.mimeType ?? inline.mime_type ?? "image/png", data: inline.data });
     else if (typeof part.text === "string") text.push(part.text);
   }
-  if (!images.length) throw new ChatError(text.join("").trim() || "Mind couldn't make an image from that. Try describing it differently.");
+  if (!images.length) throw new ChatError(text.join("").trim() || "Mind couldn't make an image from that. Try describing it differently.", false, true);
   return { text: text.join("").trim(), images };
 }
