@@ -9,27 +9,33 @@ export class ChatError extends Error {
   constructor(message: string, readonly badKey = false) { super(message); }
 }
 
+// Key formats change over time, so we don't insist on a prefix. We only reject
+// keys that are clearly wrong; the AI company's server is the real check.
+const plausible = (k: string) => k.length >= 20 && !/\s/.test(k);
+const CLAUDE_PREFIX = "sk-ant-";
+
 export const PROVIDERS: Record<Provider, {
   label: string; placeholder: string; getKeyUrl: string; getKeyHost: string; note: string;
-  valid: (key: string) => boolean; invalidMsg: string;
+  problem: (key: string) => string;
 }> = {
   claude: {
     label: "Claude (Anthropic)",
-    placeholder: "sk-ant-…",
+    placeholder: "Paste your Anthropic key",
     getKeyUrl: "https://platform.claude.com/settings/keys",
     getKeyHost: "platform.claude.com",
     note: "Usage is billed to your Anthropic account.",
-    valid: (k) => k.startsWith("sk-ant-"),
-    invalidMsg: "That doesn't look like an Anthropic API key (it starts with sk-ant-).",
+    problem: (k) => (plausible(k) ? "" : "That doesn't look like a full API key. Copy the whole key, with no spaces."),
   },
   gemini: {
     label: "Gemini (Google)",
-    placeholder: "AIza…",
+    placeholder: "Paste your Gemini key",
     getKeyUrl: "https://aistudio.google.com/apikey",
     getKeyHost: "aistudio.google.com",
     note: "Google's free tier may be enough, and may use your chats to improve its products.",
-    valid: (k) => k.startsWith("AIza"),
-    invalidMsg: "That doesn't look like a Gemini API key (it starts with AIza).",
+    problem: (k) =>
+      k.startsWith(CLAUDE_PREFIX)
+        ? "That's a Claude key. Pick Claude above, or paste a Gemini key."
+        : plausible(k) ? "" : "That doesn't look like a full API key. Copy the whole key, with no spaces.",
   },
 };
 

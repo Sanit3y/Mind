@@ -153,7 +153,10 @@ function openWelcome(m: Mode, message = "") {
 
 // --- auth -------------------------------------------------------------------
 
-const keyProblem = (key: string, provider: Provider) => (PROVIDERS[provider].valid(key) ? "" : PROVIDERS[provider].invalidMsg);
+const keyProblem = (key: string, provider: Provider) =>
+  provider === "claude" && !key.startsWith("sk-ant-") && /^AIza|^AQ\.|^AK/.test(key)
+    ? "That looks like a Gemini key. Pick Gemini above, or paste a Claude key."
+    : PROVIDERS[provider].problem(key);
 
 async function handleAuth() {
   const name = fName.value.trim();
