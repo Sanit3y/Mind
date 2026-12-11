@@ -307,7 +307,7 @@ function newChat() {
     greetingEl.textContent = pickGreeting(name);
   }
   greetingEl.hidden = false;
-  requestAnimationFrame(() => chatTinkz.start());
+  requestAnimationFrame(() => chatTinkz.start(true)); // new chat: laptop routine
   promptEl.value = "";
   promptEl.focus();
 }
