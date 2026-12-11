@@ -53,7 +53,7 @@ button.ghost:hover { color: var(--text); }
   width: 100%; max-width: 760px; margin: 0 auto;
 }
 .greeting {
-  margin: auto 0; text-align: center; font-size: clamp(1.6rem, 4vw, 2.4rem);
+  margin: auto 0 0; text-align: center; font-size: clamp(1.6rem, 4vw, 2.4rem);
   font-weight: 600; letter-spacing: -0.02em;
 }
 .bubble { white-space: pre-wrap; line-height: 1.55; max-width: 85%; padding: 10px 14px; border-radius: 14px; }
@@ -67,3 +67,20 @@ button.ghost:hover { color: var(--text); }
   width: 100%; max-width: 760px; margin: 0 auto;
 }
 #composer textarea { flex: 1; resize: none; max-height: 200px; }
+
+/* Tinkz */
+.tinkz-stage { position: relative; height: 150px; margin-bottom: auto; overflow: hidden; }
+.tinkz { position: absolute; left: 0; bottom: 8px; will-change: transform; }
+.tinkz-sprite { line-height: 0; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.35)); }
+.tinkz-sprite svg { display: block; }
+.tinkz.jumping .tinkz-sprite { animation: tinkz-jump 0.6s steps(6) 3; }
+.tinkz.hop .tinkz-sprite { animation: tinkz-jump 0.6s steps(6) 1; }
+.tinkz.walking .tinkz-sprite svg { animation: tinkz-bob 0.36s steps(2) infinite; }
+@keyframes tinkz-jump {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -48px; }
+}
+@keyframes tinkz-bob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -3px; }
+}

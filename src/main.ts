@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { pickGreeting } from "./greetings";
+import { Tinkz } from "./tinkz";
 
 const MODEL = "claude-opus-5-5";
 const SYSTEM =
@@ -27,6 +28,7 @@ const sendBtn = $<HTMLButtonElement>("send");
 let client: Anthropic | null = null;
 let history: Anthropic.Beta.BetaMessageParam[] = [];
 let busy = false;
+const tinkz = new Tinkz();
 
 function userName() {
   return localStorage.getItem(STORE_NAME) ?? "";
@@ -52,9 +54,11 @@ function show(screen: "setup" | "chat") {
 function newChat() {
   if (busy) return;
   history = [];
-  messagesEl.replaceChildren(greetingEl);
+  messagesEl.replaceChildren(greetingEl, tinkz.stage);
   greetingEl.textContent = pickGreeting(userName());
   greetingEl.hidden = false;
+  tinkz.stage.hidden = false;
+  tinkz.start();
   promptEl.value = "";
   promptEl.focus();
 }
@@ -81,6 +85,8 @@ async function send(text: string) {
   busy = true;
   sendBtn.disabled = true;
   greetingEl.hidden = true;
+  tinkz.stop();
+  tinkz.stage.hidden = true;
 
   addBubble("user", text);
   history.push({ role: "user", content: text });

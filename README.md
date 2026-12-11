@@ -21,6 +21,7 @@ Both are saved only in your browser's local storage. The key is sent only to Ant
 ## Features
 
 - A new greeting with your name above every new chat
+- **Tinkz**, a little 8-bit buddy who hops up and down on every new chat, then wanders around
 - Streaming replies
 - New chat and Settings buttons
 
@@ -33,6 +34,10 @@ npm run build
 ```
 
 The static site goes to `dist/`.
+
+## Website
+
+Every push to `main` builds the site and publishes it to GitHub Pages (`.github/workflows/pages.yml`). To turn it on, go to the repository's **Settings → Pages** and set **Source** to **GitHub Actions**. On a free GitHub plan, Pages only works for public repositories.
 
 ## Principles
 
