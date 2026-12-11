@@ -16,7 +16,8 @@
   },
   "homepage": "https://github.com/Sanit3y/Mind#readme",
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.20.0"
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@supabase/supabase-js": "^2.120.0"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

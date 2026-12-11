@@ -14,19 +14,28 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 [hidden] { display: none !important; }
 
 .screen { height: 100%; display: flex; flex-direction: column; }
-#setup { align-items: center; justify-content: center; padding: 24px; }
+.centered { align-items: center; justify-content: center; padding: 24px; overflow-y: auto; }
 
 .card {
-  width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 10px;
+  width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px;
 }
 .logo { margin: 0; font-size: 2rem; letter-spacing: -0.02em; }
-.logo.small { font-size: 1.1rem; font-weight: 700; }
+.logo-small { font-size: 1.1rem; font-weight: 700; }
+.small-title { font-size: 1.6rem; }
 .tagline { margin: 0 0 12px; color: var(--muted); }
 label { font-weight: 600; margin-top: 6px; }
 .hint { margin: 0; font-size: 0.85rem; color: var(--muted); }
 .hint a { color: var(--accent); }
-.error { margin: 0; color: #ff8a8a; font-size: 0.9rem; }
+.msg { margin: 0; font-size: 0.9rem; color: #b9b2ff; }
+.msg.error { color: #ff8a8a; }
+#auth-form { display: flex; flex-direction: column; gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; justify-content: space-between; }
+.tabs { display: flex; gap: 4px; padding: 4px; background: var(--bg); border-radius: 12px; margin-bottom: 4px; }
+.tabs button { flex: 1; background: transparent; color: var(--muted); padding: 8px; }
+.tabs button.active { background: var(--panel); color: var(--text); }
+#welcome-tinkz .tinkz-stage { height: 120px; margin: -8px 0 4px; }
 
 input, textarea {
   font: inherit; color: var(--text); background: var(--bg);

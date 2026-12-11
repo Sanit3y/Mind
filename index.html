@@ -7,34 +7,80 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <!-- Setup: name + API key -->
-    <section id="setup" class="screen" hidden>
-      <form id="setup-form" class="card">
-        <h1 class="logo">Mind</h1>
+    <!-- Welcome: create account / sign in -->
+    <section id="welcome" class="screen centered" hidden>
+      <div class="card">
+        <div id="welcome-tinkz"></div>
+        <h1 class="logo">Welcome to Mind</h1>
         <p class="tagline">An on-device AI from Thought.</p>
 
-        <label for="name-input">What should Mind call you?</label>
-        <input id="name-input" autocomplete="given-name" placeholder="Your name" required />
+        <div id="tabs" class="tabs">
+          <button type="button" data-mode="signup">Create account</button>
+          <button type="button" data-mode="signin">Sign in</button>
+        </div>
 
-        <label for="key-input">Give me an API key to start.</label>
-        <input id="key-input" type="password" autocomplete="off" placeholder="sk-ant-…" required />
-        <p class="hint">
-          Get one at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.
-          It's saved only in this browser and sent only to Anthropic's API.
-        </p>
+        <form id="auth-form">
+          <div class="field" data-for="name">
+            <label for="f-name">What should Mind call you?</label>
+            <input id="f-name" autocomplete="given-name" placeholder="Your name" />
+          </div>
+          <div class="field" data-for="email">
+            <label for="f-email">Email</label>
+            <input id="f-email" type="email" autocomplete="email" placeholder="you@example.com" />
+          </div>
+          <div class="field" data-for="password">
+            <label for="f-password">Password</label>
+            <input id="f-password" type="password" placeholder="At least 8 characters" />
+          </div>
+          <div class="field" data-for="key">
+            <label for="f-key">Give me an API key to start.</label>
+            <input id="f-key" type="password" autocomplete="off" placeholder="sk-ant-…" />
+            <p class="hint">
+              Everyone brings their own key. Get one at
+              <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.
+              <span id="key-hint"></span>
+            </p>
+          </div>
 
-        <p id="setup-error" class="error" hidden></p>
-        <button type="submit">Start</button>
+          <p id="auth-msg" class="msg" hidden></p>
+          <button id="auth-submit" type="submit">Start</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="settings" class="screen centered" hidden>
+      <form id="settings-form" class="card">
+        <h1 class="logo small-title">Settings</h1>
+        <p id="settings-email" class="tagline"></p>
+
+        <label for="s-name">Name</label>
+        <input id="s-name" autocomplete="given-name" />
+
+        <label for="s-key">New API key</label>
+        <input id="s-key" type="password" autocomplete="off" placeholder="Leave blank to keep your current key" />
+
+        <div class="field" data-for="s-password">
+          <label for="s-password">Password</label>
+          <input id="s-password" type="password" placeholder="Needed only to change your key" />
+        </div>
+
+        <p id="settings-msg" class="msg" hidden></p>
+        <button type="submit">Save</button>
+        <div class="row">
+          <button id="settings-back" type="button" class="ghost">Back</button>
+          <button id="sign-out" type="button" class="ghost">Sign out</button>
+        </div>
       </form>
     </section>
 
     <!-- Chat -->
     <section id="chat" class="screen" hidden>
       <header class="topbar">
-        <span class="logo small">Mind</span>
+        <span class="logo-small">Mind</span>
         <div class="actions">
           <button id="new-chat" class="ghost">New chat</button>
-          <button id="settings" class="ghost">Settings</button>
+          <button id="open-settings" class="ghost">Settings</button>
         </div>
       </header>
 
@@ -43,7 +89,7 @@
       </main>
 
       <form id="composer">
-        <textarea id="prompt" rows="1" placeholder="Ask Mind anything…" required></textarea>
+        <textarea id="prompt" rows="1" placeholder="Ask Mind anything…"></textarea>
         <button id="send" type="submit">Send</button>
       </form>
     </section>

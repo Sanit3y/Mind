@@ -11,16 +11,28 @@ npm install
 npm run dev
 ```
 
-Open the link Vite prints. The first time, Mind asks for:
+Open the link Vite prints. You'll see **Welcome to Mind**, with Tinkz hopping above it. Create an account with your name, email, password and **your own** API key ("Give me an API key to start."). Get a key at [platform.claude.com](https://platform.claude.com/settings/keys). Mind never includes a key; everyone brings their own.
 
-1. **Your name**, so it can greet you ("Get back at it, Luke.").
-2. **An API key**: "Give me an API key to start." Get one at [platform.claude.com](https://platform.claude.com/settings/keys).
+Your API key is locked with your password, in your browser, before it's saved to your account. The server only stores the locked copy. When you sign in on another device, your password unlocks it again. If you forget your password, you'll need to enter your key again.
 
-Both are saved only in your browser's local storage. The key is sent only to Anthropic's API. You can change either one under **Settings**.
+## Accounts (Supabase)
+
+Accounts use [Supabase](https://supabase.com), which has a free tier. Without it, Mind still works, but it only remembers you in that one browser.
+
+1. Create a free project at supabase.com.
+2. In the project, open **Project Settings → API** and copy the **Project URL** and the **anon public** key. The anon key is meant to be public, so it's safe in a website.
+3. In **Authentication → URL Configuration**, set **Site URL** to where Mind runs, for example `https://sanit3y.github.io/Mind/`. Confirmation emails link back there.
+4. For local development, create a `.env.local` file (it isn't committed):
+   ```
+   VITE_SUPABASE_URL=https://your-project.supabase.co
+   VITE_SUPABASE_ANON_KEY=your-anon-key
+   ```
+5. For the website, add the same two values on GitHub under **Settings → Secrets and variables → Actions → Variables**, as `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
 
 ## Features
 
-- A new greeting with your name above every new chat
+- Accounts: sign up and sign in with email and password
+- "Welcome to Mind, Luke." on your first chat, then a new greeting with your name every time
 - **Tinkz**, a little 8-bit buddy who hops up and down on every new chat, then wanders around
 - Streaming replies
 - New chat and Settings buttons
