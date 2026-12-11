@@ -17,3 +17,5 @@ Thumbs.db
 *.safetensors
 build/
 dist/
+node_modules/
+dist/

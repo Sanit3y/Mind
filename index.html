@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mind</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <!-- Setup: name + API key -->
+    <section id="setup" class="screen" hidden>
+      <form id="setup-form" class="card">
+        <h1 class="logo">Mind</h1>
+        <p class="tagline">An on-device AI from Thought.</p>
+
+        <label for="name-input">What should Mind call you?</label>
+        <input id="name-input" autocomplete="given-name" placeholder="Your name" required />
+
+        <label for="key-input">Give me an API key to start.</label>
+        <input id="key-input" type="password" autocomplete="off" placeholder="sk-ant-…" required />
+        <p class="hint">
+          Get one at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.
+          It's saved only in this browser and sent only to Anthropic's API.
+        </p>
+
+        <p id="setup-error" class="error" hidden></p>
+        <button type="submit">Start</button>
+      </form>
+    </section>
+
+    <!-- Chat -->
+    <section id="chat" class="screen" hidden>
+      <header class="topbar">
+        <span class="logo small">Mind</span>
+        <div class="actions">
+          <button id="new-chat" class="ghost">New chat</button>
+          <button id="settings" class="ghost">Settings</button>
+        </div>
+      </header>
+
+      <main id="messages">
+        <h2 id="greeting" class="greeting"></h2>
+      </main>
+
+      <form id="composer">
+        <textarea id="prompt" rows="1" placeholder="Ask Mind anything…" required></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
