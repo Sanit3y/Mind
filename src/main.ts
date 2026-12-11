@@ -1,3 +1,4 @@
+import { APP_VERSION, CHANGELOG } from "./changelog";
 import { ChatError, PROVIDERS, streamReply, type Provider, type Turn } from "./ai";
 import { supabase, type Profile } from "./account";
 import { pickGreeting } from "./greetings";
@@ -12,6 +13,7 @@ const SYSTEM =
 const STORE_KEY = "mind.apiKey";
 const STORE_NAME = "mind.name";
 const STORE_PROVIDER = "mind.provider";
+const STORE_SEEN = "mind.seenVersion";
 const STORE_WELCOMED = "mind.welcomed";
 const STORE_HAS_ACCOUNT = "mind.hasAccount";
 
@@ -51,6 +53,7 @@ const sendBtn = $<HTMLButtonElement>("send");
 const welcomeTinkz = new Tinkz();
 $("welcome-tinkz").append(welcomeTinkz.stage);
 const chatTinkz = new Tinkz();
+$("chat-tinkz").append(chatTinkz.stage);
 
 // --- state ------------------------------------------------------------------
 
@@ -80,6 +83,7 @@ fProvider.addEventListener("change", updateKeyHelp);
 updateKeyHelp();
 
 function startSession(name: string, apiKey: string, provider: Provider) {
+  const returning = !!localStorage.getItem(STORE_WELCOMED);
   localStorage.setItem(STORE_NAME, name);
   localStorage.setItem(STORE_KEY, apiKey);
   localStorage.setItem(STORE_PROVIDER, provider);
@@ -89,6 +93,10 @@ function startSession(name: string, apiKey: string, provider: Provider) {
   fKey.value = "";
   show("chat");
   newChat();
+  if (localStorage.getItem(STORE_SEEN) !== APP_VERSION) {
+    if (returning) setTimeout(openWhatsNew, 600);
+    else localStorage.setItem(STORE_SEEN, APP_VERSION); // brand new: nothing to catch up on
+  }
 }
 
 function clearDevice() {
@@ -104,7 +112,8 @@ function show(screen: keyof typeof screens) {
   for (const [k, el] of Object.entries(screens)) el.hidden = k !== screen;
   if (screen === "welcome") requestAnimationFrame(() => welcomeTinkz.start());
   else welcomeTinkz.stop();
-  if (screen !== "chat") chatTinkz.stop();
+  if (screen === "chat") requestAnimationFrame(() => chatTinkz.resume());
+  else chatTinkz.stop();
 }
 
 const FIELDS: Record<Mode, string[]> = {
@@ -289,7 +298,7 @@ $("sign-out").addEventListener("click", async () => {
 function newChat() {
   if (busy) return;
   history = [];
-  messagesEl.replaceChildren(greetingEl, chatTinkz.stage);
+  messagesEl.replaceChildren(greetingEl);
   const name = userName();
   if (!localStorage.getItem(STORE_WELCOMED)) {
     greetingEl.textContent = `Welcome to Mind, ${name}.`;
@@ -298,7 +307,6 @@ function newChat() {
     greetingEl.textContent = pickGreeting(name);
   }
   greetingEl.hidden = false;
-  chatTinkz.stage.hidden = false;
   requestAnimationFrame(() => chatTinkz.start());
   promptEl.value = "";
   promptEl.focus();
@@ -318,8 +326,7 @@ async function send(text: string) {
   busy = true;
   sendBtn.disabled = true;
   greetingEl.hidden = true;
-  chatTinkz.stop();
-  chatTinkz.stage.hidden = true;
+  chatTinkz.setWorking(true);
 
   addBubble("user", text);
   history.push({ role: "user", text });
@@ -352,6 +359,7 @@ async function send(text: string) {
     history.pop();
   } finally {
     busy = false;
+    chatTinkz.setWorking(false);
     sendBtn.disabled = false;
     promptEl.focus();
   }
@@ -382,6 +390,43 @@ promptEl.addEventListener("input", autosize);
 $("new-chat").addEventListener("click", newChat);
 $("open-settings").addEventListener("click", () => void openSettings());
 
+// --- what's new -------------------------------------------------------------
+
+const modal = $<HTMLDialogElement>("whatsnew-modal");
+
+function renderChangelog() {
+  const body = $("wn-body");
+  body.replaceChildren();
+  CHANGELOG.forEach((rel, i) => {
+    const sec = document.createElement("section");
+    const h = document.createElement("h3");
+    h.textContent = `${rel.title}: v${rel.version}`;
+    if (i === 0) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = "Latest";
+      h.append(tag);
+    }
+    const date = document.createElement("p");
+    date.className = "hint";
+    date.textContent = rel.date;
+    const ul = document.createElement("ul");
+    rel.notes.forEach((n) => ul.append(Object.assign(document.createElement("li"), { textContent: n })));
+    sec.append(h, date, ul);
+    body.append(sec);
+  });
+}
+
+function openWhatsNew() {
+  renderChangelog();
+  localStorage.setItem(STORE_SEEN, APP_VERSION);
+  if (!modal.open) modal.showModal();
+}
+
+$("whats-new").addEventListener("click", openWhatsNew);
+$("wn-close").addEventListener("click", () => modal.close());
+modal.addEventListener("click", (e) => { if (e.target === modal) modal.close(); }); // click outside
+
 // --- start ------------------------------------------------------------------
 
 async function boot() {
@@ -406,3 +451,11 @@ async function boot() {
 }
 
 void boot();
+
+// --- installable app (PWA) --------------------------------------------------
+
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => { /* works fine without it */ });
+  });
+}

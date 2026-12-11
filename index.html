@@ -2,7 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1115" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Mind" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Mind</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -87,6 +95,7 @@
       <header class="topbar">
         <span class="logo-small">Mind</span>
         <div class="actions">
+          <button id="whats-new" class="ghost">What's new</button>
           <button id="new-chat" class="ghost">New chat</button>
           <button id="open-settings" class="ghost">Settings</button>
         </div>
@@ -96,11 +105,21 @@
         <h2 id="greeting" class="greeting"></h2>
       </main>
 
+      <div id="chat-tinkz"></div>
+
       <form id="composer">
         <textarea id="prompt" rows="1" placeholder="Ask Mind anything…"></textarea>
         <button id="send" type="submit">Send</button>
       </form>
     </section>
+
+    <dialog id="whatsnew-modal">
+      <div class="modal-head">
+        <h2 id="wn-title">What's new</h2>
+        <button id="wn-close" class="ghost" aria-label="Close">&times;</button>
+      </div>
+      <div id="wn-body"></div>
+    </dialog>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

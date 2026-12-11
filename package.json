@@ -1,6 +1,6 @@
 {
   "name": "mind",
-  "version": "0.1.0",
+  "version": "3.9.0",
   "description": "Mind, an on-device AI from Thought.",
   "scripts": {
     "dev": "vite",

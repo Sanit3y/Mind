@@ -33,12 +33,22 @@ Accounts use [Supabase](https://supabase.com), which has a free tier. Without it
 
 - Accounts: sign up and sign in with email and password
 - "Welcome to Mind, Luke." on your first chat, then a new greeting with your name every time
-- **Tinkz**, a little 8-bit buddy who hops up and down on every new chat, then wanders around
+- **Tinkz**, a little 8-bit buddy above the message box. He hops on every new chat, wanders around, and gets busy while Mind is replying
+- **Installable app (PWA):** add Mind to your iPad or phone home screen and it opens like a real app, even offline
+- A **What's new** window for each release (edit `src/changelog.ts`)
 - Your choice of AI: Claude (Anthropic) or Gemini (Google)
 - Streaming replies
 - New chat and Settings buttons
 
 To change the greetings, edit `src/greetings.ts`.
+
+## Install on iPad or phone
+
+Open the website in Safari (iPad/iPhone) or Chrome (Android), then:
+- **iPad/iPhone:** tap **Share**, then **Add to Home Screen**.
+- **Android/desktop Chrome:** tap the menu, then **Install app**.
+
+To remake the app icons from Tinkz's pixels, run `node scripts/make-icons.cjs`.
 
 ## Build
 

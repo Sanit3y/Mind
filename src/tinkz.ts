@@ -53,6 +53,7 @@ export class Tinkz {
   private facing = 1;
   private raf = 0;
   private timers: number[] = [];
+  private running = false;
 
   constructor() {
     this.stage = document.createElement("div");
@@ -71,6 +72,7 @@ export class Tinkz {
   /** Call each time a new chat opens (after the stage is in the page). */
   start() {
     this.stop();
+    this.running = true;
     const max = this.maxX();
     this.x = max / 2;
     this.place();
@@ -83,11 +85,25 @@ export class Tinkz {
     }, 1800);
   }
 
+  /** Keep going after a pause (e.g. coming back from Settings). */
+  resume() {
+    if (this.running || reduceMotion) return;
+    this.running = true;
+    this.x = Math.min(this.x, this.maxX());
+    this.wander();
+  }
+
+  /** Busy look (used while a reply is streaming in). */
+  setWorking(on: boolean) {
+    this.el.classList.toggle("working", on);
+  }
+
   stop() {
+    this.running = false;
     cancelAnimationFrame(this.raf);
     this.timers.forEach(clearTimeout);
     this.timers = [];
-    this.el.classList.remove("jumping", "walking");
+    this.el.classList.remove("jumping", "walking", "working");
   }
 
   private later(fn: () => void, ms: number) {
