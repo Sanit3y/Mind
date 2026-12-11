@@ -1,10 +1,9 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { ChatError, PROVIDERS, streamReply, type Provider, type Turn } from "./ai";
 import { supabase, type Profile } from "./account";
 import { pickGreeting } from "./greetings";
 import { Tinkz } from "./tinkz";
 import { lock, unlock } from "./vault";
 
-const MODEL = "claude-opus-5-5";
 const SYSTEM =
   "You are Mind, an AI assistant made by Thought. Be warm, clear and concise. " +
   "The user's name is given below; use it naturally, not in every reply.";
@@ -12,6 +11,7 @@ const SYSTEM =
 // This device only: the unlocked key and a cached name. Nothing here is in the code.
 const STORE_KEY = "mind.apiKey";
 const STORE_NAME = "mind.name";
+const STORE_PROVIDER = "mind.provider";
 const STORE_WELCOMED = "mind.welcomed";
 const STORE_HAS_ACCOUNT = "mind.hasAccount";
 
@@ -27,6 +27,9 @@ const fName = $<HTMLInputElement>("f-name");
 const fEmail = $<HTMLInputElement>("f-email");
 const fPassword = $<HTMLInputElement>("f-password");
 const fKey = $<HTMLInputElement>("f-key");
+const fProvider = $<HTMLSelectElement>("f-provider");
+const keyLink = $<HTMLAnchorElement>("key-link");
+const keyNote = $("key-note");
 const keyHint = $("key-hint");
 const authMsg = $("auth-msg");
 const authSubmit = $<HTMLButtonElement>("auth-submit");
@@ -34,6 +37,7 @@ const authSubmit = $<HTMLButtonElement>("auth-submit");
 const settingsForm = $<HTMLFormElement>("settings-form");
 const sName = $<HTMLInputElement>("s-name");
 const sKey = $<HTMLInputElement>("s-key");
+const sProvider = $<HTMLSelectElement>("s-provider");
 const sPassword = $<HTMLInputElement>("s-password");
 const settingsEmail = $("settings-email");
 const settingsMsg = $("settings-msg");
@@ -54,16 +58,32 @@ type Mode = "signup" | "signin" | "needkey" | "local";
 let mode: Mode = "signup";
 let pendingPassword = ""; // held briefly after sign-in if the key still needs saving
 
-let client: Anthropic | null = null;
-let history: Anthropic.Beta.BetaMessageParam[] = [];
+let session: { provider: Provider; key: string } | null = null;
+let history: Turn[] = [];
 let busy = false;
 
 const userName = () => localStorage.getItem(STORE_NAME) ?? "";
+const asProvider = (p: unknown): Provider => (p === "gemini" ? "gemini" : "claude");
+const savedProvider = () => asProvider(localStorage.getItem(STORE_PROVIDER));
 
-function startSession(name: string, apiKey: string) {
+for (const sel of [fProvider, sProvider])
+  for (const [id, info] of Object.entries(PROVIDERS)) sel.add(new Option(info.label, id));
+
+function updateKeyHelp() {
+  const info = PROVIDERS[asProvider(fProvider.value)];
+  fKey.placeholder = info.placeholder;
+  keyLink.href = info.getKeyUrl;
+  keyLink.textContent = info.getKeyHost;
+  keyNote.textContent = info.note;
+}
+fProvider.addEventListener("change", updateKeyHelp);
+updateKeyHelp();
+
+function startSession(name: string, apiKey: string, provider: Provider) {
   localStorage.setItem(STORE_NAME, name);
   localStorage.setItem(STORE_KEY, apiKey);
-  client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  localStorage.setItem(STORE_PROVIDER, provider);
+  session = { provider, key: apiKey };
   pendingPassword = "";
   fPassword.value = "";
   fKey.value = "";
@@ -74,7 +94,8 @@ function startSession(name: string, apiKey: string) {
 function clearDevice() {
   localStorage.removeItem(STORE_KEY);
   localStorage.removeItem(STORE_NAME);
-  client = null;
+  localStorage.removeItem(STORE_PROVIDER);
+  session = null;
 }
 
 // --- screens ----------------------------------------------------------------
@@ -87,10 +108,10 @@ function show(screen: keyof typeof screens) {
 }
 
 const FIELDS: Record<Mode, string[]> = {
-  signup: ["name", "email", "password", "key"],
+  signup: ["name", "email", "password", "provider", "key"],
   signin: ["email", "password"],
-  needkey: ["key"],
-  local: ["name", "key"],
+  needkey: ["provider", "key"],
+  local: ["name", "provider", "key"],
 };
 const SUBMIT: Record<Mode, string> = {
   signup: "Create account",
@@ -111,7 +132,7 @@ function setMode(m: Mode, message = "") {
   fPassword.autocomplete = m === "signup" ? "new-password" : "current-password";
   keyHint.textContent =
     m === "local"
-      ? "It's saved only in this browser and sent only to Anthropic's API."
+      ? "It's saved only in this browser and sent only to the AI company."
       : "It's locked with your password before it's saved to your account, so only you can unlock it.";
   authSubmit.textContent = SUBMIT[m];
   say(authMsg, message);
@@ -132,27 +153,27 @@ function openWelcome(m: Mode, message = "") {
 
 // --- auth -------------------------------------------------------------------
 
-const looksLikeKey = (k: string) => k.startsWith("sk-ant-");
+const keyProblem = (key: string, provider: Provider) => (PROVIDERS[provider].valid(key) ? "" : PROVIDERS[provider].invalidMsg);
 
 async function handleAuth() {
   const name = fName.value.trim();
   const email = fEmail.value.trim();
   const password = fPassword.value;
   const key = fKey.value.trim();
+  const provider = asProvider(fProvider.value);
 
   const need = FIELDS[mode];
   if (need.includes("name") && !name) return say(authMsg, "Tell Mind your name.", true);
   if (need.includes("email") && !email) return say(authMsg, "Enter your email.", true);
   if (need.includes("password") && password.length < 8)
     return say(authMsg, "Your password needs at least 8 characters.", true);
-  if (need.includes("key") && !looksLikeKey(key))
-    return say(authMsg, "That doesn't look like an Anthropic API key (it starts with sk-ant-).", true);
+  if (need.includes("key") && keyProblem(key, provider)) return say(authMsg, keyProblem(key, provider), true);
 
-  if (mode === "local") return startSession(name, key);
+  if (mode === "local") return startSession(name, key, provider);
   if (!supabase) return;
 
   if (mode === "signup") {
-    const profile: Profile = { name, key_locked: await lock(key, password) };
+    const profile: Profile = { name, provider, key_locked: await lock(key, password) };
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -164,7 +185,7 @@ async function handleAuth() {
       fPassword.value = "";
       return setMode("signin", `Almost there! We sent a link to ${email}. Confirm it, then sign in here.`);
     }
-    return startSession(name, key);
+    return startSession(name, key, provider);
   }
 
   if (mode === "signin") {
@@ -173,7 +194,7 @@ async function handleAuth() {
     localStorage.setItem(STORE_HAS_ACCOUNT, "1");
     const profile = (data.user.user_metadata ?? {}) as Profile;
     const unlocked = profile.key_locked ? await unlock(profile.key_locked, password) : null;
-    if (unlocked) return startSession(profile.name || email.split("@")[0], unlocked);
+    if (unlocked) return startSession(profile.name || email.split("@")[0], unlocked, asProvider(profile.provider));
     pendingPassword = password;
     localStorage.setItem(STORE_NAME, profile.name || email.split("@")[0]);
     return setMode("needkey", "Signed in! Mind doesn't have an API key for you yet.");
@@ -181,9 +202,9 @@ async function handleAuth() {
 
   if (mode === "needkey") {
     if (!pendingPassword) return openWelcome("signin");
-    const { error } = await supabase.auth.updateUser({ data: { key_locked: await lock(key, pendingPassword) } });
+    const { error } = await supabase.auth.updateUser({ data: { key_locked: await lock(key, pendingPassword), provider } });
     if (error) return say(authMsg, error.message, true);
-    return startSession(userName(), key);
+    return startSession(userName(), key, provider);
   }
 }
 
@@ -209,6 +230,7 @@ tabs.addEventListener("click", (e) => {
 async function openSettings() {
   if (busy) return;
   sName.value = userName();
+  sProvider.value = savedProvider();
   sKey.value = "";
   sPassword.value = "";
   say(settingsMsg, "");
@@ -224,14 +246,16 @@ settingsForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = sName.value.trim();
   const key = sKey.value.trim();
+  const provider = asProvider(sProvider.value);
   if (!name) return say(settingsMsg, "Your name can't be empty.", true);
-  if (key && !looksLikeKey(key))
-    return say(settingsMsg, "That doesn't look like an Anthropic API key (it starts with sk-ant-).", true);
+  if (provider !== savedProvider() && !key)
+    return say(settingsMsg, `Switching AI needs a new key. Paste your ${PROVIDERS[provider].label} key below.`, true);
+  if (key && keyProblem(key, provider)) return say(settingsMsg, keyProblem(key, provider), true);
 
   try {
     const account = supabase ? (await supabase.auth.getUser()).data.user : null;
     if (supabase && account) {
-      const update: Profile = { name };
+      const update: Profile = { name, provider };
       if (key) {
         // Check the password first, so the key is never locked with a typo.
         const password = sPassword.value;
@@ -243,7 +267,7 @@ settingsForm.addEventListener("submit", async (e) => {
       const { error } = await supabase.auth.updateUser({ data: update });
       if (error) return say(settingsMsg, error.message, true);
     }
-    startSession(name, key || localStorage.getItem(STORE_KEY)!);
+    startSession(name, key || localStorage.getItem(STORE_KEY)!, provider);
   } catch {
     say(settingsMsg, "Couldn't reach the server. Try again.", true);
   }
@@ -286,16 +310,8 @@ function addBubble(role: "user" | "assistant", text = "") {
   return el;
 }
 
-function friendlyError(err: unknown): string {
-  if (err instanceof Anthropic.AuthenticationError) return "That API key didn't work. Change it in Settings.";
-  if (err instanceof Anthropic.PermissionDeniedError) return "This API key isn't allowed to use that model.";
-  if (err instanceof Anthropic.RateLimitError) return "Slow down a little — rate limit reached. Try again in a moment.";
-  if (err instanceof Anthropic.APIError) return `Something went wrong (${err.status ?? "network"}): ${err.message}`;
-  return "Couldn't reach the API. Check your connection.";
-}
-
 async function send(text: string) {
-  if (!client || busy) return;
+  if (!session || busy) return;
   busy = true;
   sendBtn.disabled = true;
   greetingEl.hidden = true;
@@ -303,44 +319,33 @@ async function send(text: string) {
   chatTinkz.stage.hidden = true;
 
   addBubble("user", text);
-  history.push({ role: "user", content: text });
+  history.push({ role: "user", text });
   const reply = addBubble("assistant");
   reply.classList.add("pending");
 
   try {
-    const stream = client.beta.messages.stream({
-      model: MODEL,
-      max_tokens: 64000,
-      system: `${SYSTEM}\n\nUser's name: ${userName()}`,
-      thinking: { type: "adaptive" },
-      output_config: { effort: "medium" },
-      // If a request is declined, the API retries it on a suitable fallback model.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      messages: history,
-    });
-
-    stream.on("text", (delta) => {
+    const system = `${SYSTEM}\n\nUser's name: ${userName()}`;
+    let got = "";
+    const result = await streamReply(session.provider, session.key, system, history, (delta) => {
+      got += delta;
       reply.classList.remove("pending");
-      reply.textContent += delta;
+      reply.textContent = got;
       reply.scrollIntoView({ block: "end" });
     });
-
-    const final = await stream.finalMessage();
     reply.classList.remove("pending");
 
-    if (final.stop_reason === "refusal") {
+    if (result.refused && !got) {
       reply.classList.add("note");
-      reply.textContent ||= "Mind can't help with that one.";
+      reply.textContent = "Mind can't help with that one.";
       history.pop();
     } else {
-      history.push({ role: "assistant", content: final.content });
-      if (final.stop_reason === "max_tokens") reply.textContent += "\n\n[Reply cut off — it hit the length limit.]";
+      history.push({ role: "assistant", text: got });
+      if (result.truncated) reply.textContent += "\n\n[Reply cut off: it hit the length limit.]";
     }
   } catch (err) {
     reply.classList.remove("pending");
     reply.classList.add("note");
-    reply.textContent = friendlyError(err);
+    reply.textContent = err instanceof ChatError ? err.message : "Something went wrong. Try again.";
     history.pop();
   } finally {
     busy = false;
@@ -380,7 +385,7 @@ async function boot() {
   const savedKey = localStorage.getItem(STORE_KEY);
 
   if (!supabase) {
-    if (savedKey && userName()) return startSession(userName(), savedKey);
+    if (savedKey && userName()) return startSession(userName(), savedKey, savedProvider());
     return openWelcome(
       "local",
       "Accounts aren't switched on for this site yet, so Mind will remember you in this browser only.",
@@ -391,7 +396,7 @@ async function boot() {
   const user = data.session?.user;
   if (user && savedKey) {
     const profile = (user.user_metadata ?? {}) as Profile;
-    return startSession(profile.name || userName(), savedKey);
+    return startSession(profile.name || userName(), savedKey, asProvider(profile.provider));
   }
   if (user) await supabase.auth.signOut().catch(() => {}); // need the password to unlock the key
   openWelcome(localStorage.getItem(STORE_HAS_ACCOUNT) ? "signin" : "signup");

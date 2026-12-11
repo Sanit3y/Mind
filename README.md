@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open the link Vite prints. You'll see **Welcome to Mind**, with Tinkz hopping above it. Create an account with your name, email, password and **your own** API key ("Give me an API key to start."). Get a key at [platform.claude.com](https://platform.claude.com/settings/keys). Mind never includes a key; everyone brings their own.
+Open the link Vite prints. You'll see **Welcome to Mind**, with Tinkz hopping above it. Create an account with your name, email and password, pick **Claude** or **Gemini**, and paste **your own** API key ("Give me an API key to start."). Get a Claude key at [platform.claude.com](https://platform.claude.com/settings/keys), or a Gemini key (Google has a free tier) at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Mind never includes a key; everyone brings their own.
 
 Your API key is locked with your password, in your browser, before it's saved to your account. The server only stores the locked copy. When you sign in on another device, your password unlocks it again. If you forget your password, you'll need to enter your key again.
 
@@ -34,6 +34,7 @@ Accounts use [Supabase](https://supabase.com), which has a free tier. Without it
 - Accounts: sign up and sign in with email and password
 - "Welcome to Mind, Luke." on your first chat, then a new greeting with your name every time
 - **Tinkz**, a little 8-bit buddy who hops up and down on every new chat, then wanders around
+- Your choice of AI: Claude (Anthropic) or Gemini (Google)
 - Streaming replies
 - New chat and Settings buttons
 

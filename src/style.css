@@ -37,6 +37,11 @@ label { font-weight: 600; margin-top: 6px; }
 .tabs button.active { background: var(--panel); color: var(--text); }
 #welcome-tinkz .tinkz-stage { height: 120px; margin: -8px 0 4px; }
 
+select {
+  font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; outline: none;
+}
+select:focus { border-color: var(--accent); }
 input, textarea {
   font: inherit; color: var(--text); background: var(--bg);
   border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; outline: none;

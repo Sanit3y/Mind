@@ -32,12 +32,17 @@
             <label for="f-password">Password</label>
             <input id="f-password" type="password" placeholder="At least 8 characters" />
           </div>
+          <div class="field" data-for="provider">
+            <label for="f-provider">Which AI should Mind use?</label>
+            <select id="f-provider"></select>
+          </div>
           <div class="field" data-for="key">
             <label for="f-key">Give me an API key to start.</label>
-            <input id="f-key" type="password" autocomplete="off" placeholder="sk-ant-…" />
+            <input id="f-key" type="password" autocomplete="off" />
             <p class="hint">
               Everyone brings their own key. Get one at
-              <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.
+              <a id="key-link" href="#" target="_blank" rel="noopener"></a>.
+              <span id="key-note"></span>
               <span id="key-hint"></span>
             </p>
           </div>
@@ -56,6 +61,9 @@
 
         <label for="s-name">Name</label>
         <input id="s-name" autocomplete="given-name" />
+
+        <label for="s-provider">AI</label>
+        <select id="s-provider"></select>
 
         <label for="s-key">New API key</label>
         <input id="s-key" type="password" autocomplete="off" placeholder="Leave blank to keep your current key" />
