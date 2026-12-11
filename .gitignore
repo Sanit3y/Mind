@@ -10,6 +10,7 @@ Thumbs.db
 # Environment / secrets
 .env
 .env.*
+!.env.production
 
 # Models and build output
 *.gguf

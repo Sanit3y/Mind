@@ -27,7 +27,7 @@ Accounts use [Supabase](https://supabase.com), which has a free tier. Without it
    VITE_SUPABASE_URL=https://your-project.supabase.co
    VITE_SUPABASE_ANON_KEY=your-anon-key
    ```
-5. For the website, add the same two values on GitHub under **Settings → Secrets and variables → Actions → Variables**, as `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
+5. For the website, put the same two values in `.env.production` (committed on purpose: the URL and publishable key are public by design). Never put a `service_role` or secret key anywhere in this repo.
 
 ## Features
 
