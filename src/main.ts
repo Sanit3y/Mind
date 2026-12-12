@@ -5,6 +5,7 @@ import { pickGreeting } from "./greetings";
 import { Tinkz } from "./tinkz";
 import { lock, unlock } from "./vault";
 import { createLoader } from "./loader";
+import { DEFAULT_MODEL, MODELS, STATUS_URL, type MindModel } from "./models";
 import { listChats, loadTurns, removeAll, removeChat, saveChat, type Chat, type ChatMeta } from "./history";
 
 const SYSTEM =
@@ -16,6 +17,7 @@ const STORE_KEY = "mind.apiKey";
 const STORE_NAME = "mind.name";
 const STORE_PROVIDER = "mind.provider";
 const STORE_SEEN = "mind.seenVersion";
+const STORE_MODEL = "mind.model";
 
 /** Shown in the chat whenever something goes wrong. */
 const ERROR_TEXT = "Ack! We hit a roadblock - Something went wrong, try refreshing or trying again, 556.";
@@ -565,6 +567,101 @@ promptEl.addEventListener("input", autosize);
 
 $("new-chat").addEventListener("click", newChat);
 $("open-settings").addEventListener("click", () => void openSettings());
+
+// --- model picker -----------------------------------------------------------
+
+const modelBtn = $<HTMLButtonElement>("model-btn");
+const modelMenu = $("model-menu");
+const offline = $("offline");
+const offlineTinkz = new Tinkz();
+$("offline-tinkz").append(offlineTinkz.stage);
+
+let currentModel: MindModel = MODELS.find((m) => m.id === localStorage.getItem(STORE_MODEL) && m.ready) ?? DEFAULT_MODEL;
+let wantedModel: MindModel = currentModel; // the one that couldn't connect
+let retryTimer = 0;
+
+function renderModelMenu() {
+  $("model-name").textContent = currentModel.name;
+  modelMenu.replaceChildren();
+  for (const m of MODELS) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.setAttribute("role", "menuitemradio");
+    item.setAttribute("aria-checked", String(m.id === currentModel.id));
+    item.className = m.id === currentModel.id ? "on" : "";
+    item.append(
+      Object.assign(document.createElement("span"), { className: "mn", textContent: m.name }),
+      Object.assign(document.createElement("span"), { className: "mb", textContent: m.blurb }),
+    );
+    item.addEventListener("click", () => pickModel(m));
+    modelMenu.append(item);
+  }
+}
+
+function toggleModelMenu(open = modelMenu.hidden) {
+  modelMenu.hidden = !open;
+  modelBtn.setAttribute("aria-expanded", String(open));
+}
+
+function pickModel(m: MindModel) {
+  toggleModelMenu(false);
+  if (m.ready) {
+    currentModel = m;
+    localStorage.setItem(STORE_MODEL, m.id);
+    renderModelMenu();
+    return;
+  }
+  showDisconnected(m);
+}
+
+function showDisconnected(m: MindModel) {
+  wantedModel = m;
+  clearTimeout(retryTimer);
+  $("offline-back").textContent = `Back to ${currentModel.name}`;
+  $("offline-busy").hidden = true;
+  $("offline-retry").hidden = false;
+  offline.hidden = false;
+  requestAnimationFrame(() => offlineTinkz.sad());
+  $("offline-retry").focus();
+}
+
+function hideDisconnected() {
+  clearTimeout(retryTimer);
+  offline.hidden = true;
+  offlineTinkz.stop();
+}
+
+$("offline-retry").addEventListener("click", () => {
+  // "Reconnecting…" for a moment, then check again. A model that isn't set up stays disconnected.
+  const busyEl = $("offline-busy");
+  const loader = createLoader("Reconnecting");
+  busyEl.replaceChildren(...Array.from(loader.el.childNodes));
+  busyEl.hidden = false;
+  $("offline-retry").hidden = true;
+  retryTimer = window.setTimeout(() => {
+    if (wantedModel.ready) { pickModel(wantedModel); hideDisconnected(); return; }
+    busyEl.hidden = true;
+    $("offline-retry").hidden = false;
+    $("offline-retry").focus();
+  }, 1600);
+});
+$("offline-back").addEventListener("click", hideDisconnected);
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!offline.hidden) hideDisconnected();
+  else if (!modelMenu.hidden) toggleModelMenu(false);
+});
+if (STATUS_URL) {
+  const link = $<HTMLAnchorElement>("offline-status");
+  link.href = STATUS_URL;
+  link.hidden = false;
+}
+
+modelBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleModelMenu(); });
+document.addEventListener("click", (e) => {
+  if (!modelMenu.hidden && !modelMenu.contains(e.target as Node)) toggleModelMenu(false);
+});
+renderModelMenu();
 
 // --- what's new -------------------------------------------------------------
 

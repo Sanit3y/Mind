@@ -98,7 +98,12 @@
         <div class="left">
           <button id="open-history" class="ghost">History</button>
           <span class="logo-small">Mind</span>
-          <span id="model-chip" class="chip">Mind 4 Shockwave</span>
+          <div class="model-wrap">
+            <button id="model-btn" type="button" class="chip" aria-haspopup="menu" aria-expanded="false">
+              <span id="model-name">Mind 4 Shockwave</span> <span aria-hidden="true">&#9662;</span>
+            </button>
+            <div id="model-menu" role="menu" hidden></div>
+          </div>
         </div>
         <div class="actions">
           <button id="whats-new" class="ghost">What's new</button>
@@ -133,6 +138,21 @@
       <ul id="history-list"></ul>
       <p class="hint">Chats are saved on this device only.</p>
     </aside>
+
+    <!-- Shown when a model that isn't set up gets picked -->
+    <div id="offline" class="overlay" role="alertdialog" aria-modal="true" aria-labelledby="offline-title" hidden>
+      <div class="overlay-card">
+        <div id="offline-tinkz"></div>
+        <h1 id="offline-title">Ack! We got disconnected from this model,</h1>
+        <p>Sorry about that. We might be performing works, check our status or try again, if this keeps up, wait a while and try again.</p>
+        <div id="offline-busy" class="status" hidden></div>
+        <div class="overlay-actions">
+          <button id="offline-retry" type="button">Try again</button>
+          <a id="offline-status" class="linkbtn" href="#" target="_blank" rel="noopener" hidden>Check status</a>
+          <button id="offline-back" type="button" class="ghost"></button>
+        </div>
+      </div>
+    </div>
 
     <dialog id="whatsnew-modal">
       <div class="modal-head">

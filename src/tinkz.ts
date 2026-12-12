@@ -28,6 +28,8 @@ const COLORS: Record<string, string> = {
   S: "#b9bfd0", // laptop lid edge
   s: "#8d94aa", // laptop lid
   B: "#d9dce8", // laptop base
+  g: "#6b7080", // light bulb that's switched off
+  T: "#8fdcff", // tear
 };
 
 const PX = 7; // screen pixels per sprite pixel
@@ -45,6 +47,24 @@ function svgFromRows(rows: string[]): string {
 }
 
 const FRAMES = FEET.map((f) => svgFromRows([...BODY, f]));
+
+// A sad Tinkz: dim bulb, downcast eyes, a frown and a tear that drips.
+const sadCache = new Map<boolean, string>();
+function sadFrame(drop: boolean): string {
+  const hit = sadCache.get(drop);
+  if (hit) return hit;
+  const rows = [...BODY];
+  rows[0] = "......gg....";
+  rows[1] = ".....gg.....";
+  rows[6] = ".DPWWPPWWPD.";
+  rows[7] = ".DPKKPPKKPD.";
+  rows[8] = drop ? ".DPPPPPPPPD." : ".DPTPPPPTPD.";
+  rows[9] = drop ? ".DLTPRRPTLD." : ".DLPPRRPPLD.";
+  rows[10] = "..DPRPPRPD..";
+  const svg = svgFromRows([...rows, FEET[0]]);
+  sadCache.set(drop, svg);
+  return svg;
+}
 
 // Tinkz sitting behind a laptop. We see the back of the lid (with a little bulb
 // logo) and his head peeking over it. lidH: 0 = closed ... 3 = fully open.
@@ -166,6 +186,24 @@ export class Tinkz {
     this.wander();
   }
 
+  /** Stand in the middle looking sad, with a tear that drips (for the "disconnected" screen). */
+  sad() {
+    this.stop();
+    const g = this.gen;
+    this.facing = 1;
+    this.x = this.maxX() / 2;
+    this.place();
+    this.el.classList.add("sad");
+    let drop = false;
+    const frame = () => {
+      if (this.gen !== g) return;
+      this.sprite.innerHTML = sadFrame(drop);
+      drop = !drop;
+      if (!reduceMotion) this.timers.push(window.setTimeout(frame, 650));
+    };
+    frame();
+  }
+
   /** Busy look (used while a reply is streaming in). */
   setWorking(on: boolean) {
     if (on && this.introActive) {
@@ -187,7 +225,7 @@ export class Tinkz {
     cancelAnimationFrame(this.raf);
     this.timers.forEach(clearTimeout);
     this.timers = [];
-    this.el.classList.remove("jumping", "walking", "working", "hop");
+    this.el.classList.remove("jumping", "walking", "working", "hop", "sad");
   }
 
   private later(fn: () => void, ms: number) {

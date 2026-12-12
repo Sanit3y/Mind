@@ -37,6 +37,7 @@ Accounts use [Supabase](https://supabase.com), which has a free tier. Without it
 - **Installable app (PWA):** add Mind to your iPad or phone home screen and it opens like a real app, even offline
 - A **What's new** window for each release (edit `src/changelog.ts`)
 - **Mind 4 Shockwave:** your choice of AI (Claude or Gemini), and with a Gemini key Mind can make **images**. Tap **Image** by the message box, describe what you want, and send. Mind asks Google which image model your key can use, so it keeps working as model names change. Image creation is often not in Google's free plan.
+- **Model picker:** choose **Mind 4 Shockwave** or **Mind 3.9 Prithis** from the label at the top. Models are listed in `src/models.ts`; one marked `ready: false` shows the full-screen "disconnected" screen with a sad Tinkz when picked. Set `STATUS_URL` there to add a "Check status" button.
 - **Chat history:** chats (and images) are saved on your device in the browser (IndexedDB), listed under **History**. They aren't synced between devices. Delete any chat, or all of them in Settings.
 - A spinning ring that turns into a cloud while Mind works, with a **Thinking** / **Responding** label
 - Streaming replies
