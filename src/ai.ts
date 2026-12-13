@@ -9,7 +9,7 @@ export interface Result { refused: boolean; truncated: boolean }
 
 /** An error with a message that's safe to show the user. */
 export class ChatError extends Error {
-  constructor(message: string, readonly badKey = false, readonly soft = false) { super(message); }
+  constructor(message: string, readonly badKey = false) { super(message); }
 }
 
 // Key formats change over time, so we don't insist on a prefix. We only reject
@@ -44,6 +44,7 @@ export const PROVIDERS: Record<Provider, {
 
 const CLAUDE_MODEL = "claude-opus-5-5";
 const GEMINI_MODEL = "gemini-flash-latest"; // Google's always-current Flash model
+const GEMINI_FAST_MODEL = "gemini-flash-lite-latest"; // smaller and quicker; tried first
 
 export async function streamReply(
   provider: Provider,
@@ -81,33 +82,41 @@ async function claude(apiKey: string, system: string, turns: Turn[], onText: (d:
     if (err instanceof Anthropic.AuthenticationError) throw new ChatError("That API key didn't work. Change it in Settings.", true);
     if (err instanceof Anthropic.PermissionDeniedError) throw new ChatError("This API key isn't allowed to use that model.");
     if (err instanceof Anthropic.RateLimitError) throw new ChatError("Slow down a little: rate limit reached. Try again in a moment.");
-    if (err instanceof Anthropic.APIError) throw new ChatError(`Something went wrong (${err.status ?? "network"}): ${err.message}`);
-    throw new ChatError("Couldn't reach the API. Check your connection.");
+    if (err instanceof Anthropic.APIConnectionError) throw new ChatError("Couldn't reach the API. Check your connection.");
+    throw err; // unexpected: the chat shows its general error message
   }
 }
 
 // --- Gemini -----------------------------------------------------------------
 
 async function gemini(apiKey: string, system: string, turns: Turn[], onText: (d: string) => void): Promise<Result> {
-  let res: Response;
-  try {
-    res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:streamGenerateContent?alt=sse`,
-      {
+  // Use the quick model, and fall back to the regular one if this key can't use it.
+  const request = async (model: string) => {
+    try {
+      return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: turnText(t) }] })),
         }),
-      },
-    );
-  } catch {
-    throw new ChatError("Couldn't reach the API. Check your connection.");
+      });
+    } catch {
+      throw new ChatError("Couldn't reach the API. Check your connection.");
+    }
+  };
+
+  const started = performance.now();
+  let model = GEMINI_FAST_MODEL;
+  let res = await request(model);
+  if (!res.ok) {
+    console.info(`Mind: ${model} failed (${res.status}), trying ${GEMINI_MODEL}`);
+    res = await request((model = GEMINI_MODEL));
   }
+  let waiting = true;
 
   if (!res.ok) await geminiFail(res);
-  if (!res.body) throw new ChatError("Couldn't read the reply.");
+  if (!res.body) throw new Error("Couldn't read the reply.");
 
   const result: Result = { refused: false, truncated: false };
   const reader = res.body.getReader();
@@ -120,7 +129,12 @@ async function gemini(apiKey: string, system: string, turns: Turn[], onText: (d:
     try { chunk = JSON.parse(line.slice(5)); } catch { return; }
     if (chunk.promptFeedback?.blockReason) result.refused = true;
     const cand = chunk.candidates?.[0];
-    for (const part of cand?.content?.parts ?? []) if (typeof part.text === "string") onText(part.text);
+    for (const part of cand?.content?.parts ?? []) {
+      if (typeof part.text !== "string") continue;
+      if (waiting) console.info(`Mind: ${model} started replying after ${((performance.now() - started) / 1000).toFixed(1)}s`);
+      waiting = false;
+      onText(part.text);
+    }
     if (cand?.finishReason === "MAX_TOKENS") result.truncated = true;
     if (["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"].includes(cand?.finishReason)) result.refused = true;
   };
@@ -145,7 +159,7 @@ async function geminiFail(res: Response, forImages = false): Promise<never> {
     throw new ChatError("Google wouldn't make that image. Image creation often isn't included in the free Gemini plan, so your key may need billing turned on, or you may have hit today's limit.");
   if (res.status === 401 || res.status === 403) throw new ChatError("That API key didn't work. Change it in Settings.", true);
   if (res.status === 429) throw new ChatError("Slow down a little: rate limit reached. Try again in a moment.");
-  throw new ChatError(`Something went wrong (${res.status}): ${detail || "unknown error"}`);
+  throw new Error(`Gemini error (${res.status}): ${detail || "unknown error"}`);
 }
 
 // --- Images (Gemini) --------------------------------------------------------
@@ -193,7 +207,7 @@ export async function createImage(apiKey: string, prompt: string): Promise<{ tex
     await geminiFail(res, true);
   }
   const json = await res.json();
-  if (json.promptFeedback?.blockReason) throw new ChatError("Mind can't make that one. Try describing it a different way.", false, true);
+  if (json.promptFeedback?.blockReason) throw new ChatError("Mind can't make that one. Try describing it a different way.");
   const text: string[] = [];
   const images: Img[] = [];
   for (const part of json.candidates?.[0]?.content?.parts ?? []) {
@@ -201,6 +215,6 @@ export async function createImage(apiKey: string, prompt: string): Promise<{ tex
     if (inline?.data) images.push({ mime: inline.mimeType ?? inline.mime_type ?? "image/png", data: inline.data });
     else if (typeof part.text === "string") text.push(part.text);
   }
-  if (!images.length) throw new ChatError(text.join("").trim() || "Mind couldn't make an image from that. Try describing it differently.", false, true);
+  if (!images.length) throw new ChatError(text.join("").trim() || "Mind couldn't make an image from that. Try describing it differently.");
   return { text: text.join("").trim(), images };
 }

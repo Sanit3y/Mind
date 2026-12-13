@@ -19,7 +19,7 @@ const STORE_PROVIDER = "mind.provider";
 const STORE_SEEN = "mind.seenVersion";
 const STORE_MODEL = "mind.model";
 
-/** Shown in the chat whenever something goes wrong. */
+/** Shown in the chat when something unexpected goes wrong. */
 const ERROR_TEXT = "Ack! We hit a roadblock - Something went wrong, try refreshing or trying again, 556.";
 const STORE_WELCOMED = "mind.welcomed";
 const STORE_HAS_ACCOUNT = "mind.hasAccount";
@@ -76,6 +76,7 @@ let session: { provider: Provider; key: string } | null = null;
 let history: Turn[] = [];
 let owner = "local"; // whose chats these are: the account id, or "local"
 let currentChat: Chat | null = null;
+const deletedChats = new Set<string>(); // so a reply still in progress can't save one again
 let imageMode = false;
 let busy = false;
 
@@ -380,7 +381,7 @@ function showNote(text: string) {
 }
 
 async function persist(chat: Chat) {
-  if (chat.turns.length === 0) return;
+  if (chat.turns.length === 0 || deletedChats.has(chat.id)) return;
   chat.title = (chat.turns.find((t) => t.role === "user")?.text ?? "Chat").slice(0, 60);
   chat.updated = Date.now();
   await saveChat(chat);
@@ -437,14 +438,15 @@ async function send(text: string) {
     reply.done();
     reply.el.classList.add("note");
     console.error("Mind error:", err); // the real reason, for debugging
-    // Blocked requests keep their own wording; everything else is the roadblock message.
-    reply.body.textContent = err instanceof ChatError && err.soft ? err.message : ERROR_TEXT;
+    // Known problems explain themselves; anything else gets the roadblock message.
+    reply.body.textContent = err instanceof ChatError ? err.message : ERROR_TEXT;
     history.pop();
     await persist(chat);
   } finally {
     busy = false;
     chatTinkz.setWorking(false);
     sendBtn.disabled = false;
+    if (deletedChats.has(chat.id)) newChat(); // it was deleted while Mind was replying
     promptEl.focus();
   }
 }
@@ -495,6 +497,7 @@ async function renderHistoryList() {
     del.setAttribute("aria-label", `Delete chat: ${c.title}`);
     del.textContent = "\u00d7";
     del.addEventListener("click", async () => {
+      deletedChats.add(c.id);
       await removeChat(c.id);
       if (currentChat?.id === c.id) newChat();
       void renderHistoryList();
