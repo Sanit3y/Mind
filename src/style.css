@@ -16,6 +16,16 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .screen { height: 100%; display: flex; flex-direction: column; }
 .centered { align-items: center; justify-content: center; padding: 24px; overflow-y: auto; }
 
+.banner {
+  width: 100%; max-width: 420px; flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--user); border: 1px solid var(--accent); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; font-size: 1.1rem;
+}
+.banner button { padding: 8px 14px; font-size: 0.9rem; }
+#welcome { justify-content: flex-start; }
+#welcome > :first-child:not([hidden]), #welcome > [hidden] + .card { margin-top: auto; }
+#welcome > .card { flex: none; margin-bottom: auto; }
+#migrate-modal p { line-height: 1.55; }
+#migrate-close { font-size: 1.6rem; line-height: 1; padding: 4px 10px; }
 .card {
   width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px;

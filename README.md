@@ -2,7 +2,7 @@
 
 **An on-device AI from Thought.**
 
-Mind is a simple, private chat app. The long-term goal is for it to run entirely on your device. For now it uses Claude through your own Anthropic API key.
+Mind is a simple, private chat app. The long-term goal is for it to run entirely on your device. For now it uses Claude or Gemini through your own API key.
 
 ## Getting started
 
@@ -13,7 +13,7 @@ npm run dev
 
 Open the link Vite prints. You'll see **Welcome to Mind**, with Tinkz hopping above it. Create an account with your name, email and password, pick **Claude** or **Gemini**, and paste **your own** API key ("Give me an API key to start."). Get a Claude key at [platform.claude.com](https://platform.claude.com/settings/keys), or a Gemini key (Google has a free tier) at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Mind never includes a key; everyone brings their own.
 
-Your API key is locked with your password, in your browser, before it's saved to your account. The server only stores the locked copy. When you sign in on another device, your password unlocks it again. If you forget your password, you'll need to enter your key again.
+Your API key is locked with your password, in your browser, before it's saved to your account. The server only stores the locked copy. Your password itself isn't sent: Supabase gets a value derived from it (`src/auth.ts`). Accounts made before this move over the next time they sign in. When you sign in on another device, your password unlocks it again. If you forget your password, you'll need to enter your key again.
 
 ## Accounts (Supabase)
 
@@ -67,7 +67,7 @@ Every push to `main` builds the site and publishes it to GitHub Pages (`.github/
 
 ## Principles
 
-- **Private by default:** no account and no server of our own. Your key and chats stay in your browser.
+- **Private by default:** no server of our own. Chats are saved only in your browser, and your messages go to the AI you pick (Claude or Gemini). Accounts run on Supabase, which gets your name, email and a password-locked copy of your API key, never the unlocked key.
 - **On-device first:** the goal is local inference. The API is a stand-in until then.
 - **Fast and lightweight:** no framework, just TypeScript and Vite.
 

@@ -17,6 +17,10 @@
   <body>
     <!-- Welcome: create account / sign in -->
     <section id="welcome" class="screen centered" hidden>
+      <div id="migrate-banner" class="banner" hidden>
+        <strong>Migrate to keep your account.</strong>
+        <button id="migrate-more" type="button">Learn more</button>
+      </div>
       <div class="card">
         <div id="welcome-tinkz"></div>
         <h1 class="logo">Welcome to Mind</h1>
@@ -153,6 +157,18 @@
         </div>
       </div>
     </div>
+
+    <dialog id="migrate-modal" aria-labelledby="migrate-title">
+      <div class="modal-head">
+        <h2 id="migrate-title">Migrate your account</h2>
+        <button id="migrate-close" class="ghost" aria-label="Close">&times;</button>
+      </div>
+      <p>We changed how sign-in works, so your password now stays on your device. It's what locks your API key.</p>
+      <p><strong>What to do:</strong> just sign in with your usual email and password. Your account moves over by itself, one time. There's nothing else to do.</p>
+      <p>Accounts that haven't moved may stop working in a later update.</p>
+      <p>Made your account before this change? Your password was sent to our sign-in service when you used it. If you use that password anywhere else, change it there.</p>
+      <p class="hint">New accounts are already set up this way.</p>
+    </dialog>
 
     <dialog id="whatsnew-modal">
       <div class="modal-head">

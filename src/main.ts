@@ -4,6 +4,7 @@ import { supabase, type Profile } from "./account";
 import { pickGreeting } from "./greetings";
 import { Tinkz } from "./tinkz";
 import { lock, unlock } from "./vault";
+import { authPassword, signIn } from "./auth";
 import { createLoader } from "./loader";
 import { DEFAULT_MODEL, MODELS, STATUS_URL, type MindModel } from "./models";
 import { listChats, loadTurns, removeAll, removeChat, saveChat, type Chat, type ChatMeta } from "./history";
@@ -161,6 +162,7 @@ function setMode(m: Mode, message = "") {
       ? "It's saved only in this browser and sent only to the AI company."
       : "It's locked with your password before it's saved to your account, so only you can unlock it.";
   authSubmit.textContent = SUBMIT[m];
+  $("migrate-banner").hidden = m !== "signin";
   say(authMsg, message);
 }
 
@@ -205,7 +207,7 @@ async function handleAuth() {
     const profile: Profile = { name, provider, key_locked: await lock(key, password) };
     const { data, error } = await supabase.auth.signUp({
       email,
-      password,
+      password: await authPassword(email, password),
       options: { data: profile, emailRedirectTo: location.origin + location.pathname },
     });
     if (error) return say(authMsg, error.message, true);
@@ -219,7 +221,7 @@ async function handleAuth() {
   }
 
   if (mode === "signin") {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await signIn(supabase, email, password);
     if (error) return say(authMsg, error.message, true);
     localStorage.setItem(STORE_HAS_ACCOUNT, "1");
     owner = data.user.id;
@@ -291,7 +293,7 @@ settingsForm.addEventListener("submit", async (e) => {
         // Check the password first, so the key is never locked with a typo.
         const password = sPassword.value;
         if (!password) return say(settingsMsg, "Enter your password to change your key.", true);
-        const { error } = await supabase.auth.signInWithPassword({ email: account.email!, password });
+        const { error } = await signIn(supabase, account.email!, password);
         if (error) return say(settingsMsg, "That password isn't right.", true);
         update.key_locked = await lock(key, password);
       }
@@ -703,6 +705,13 @@ function openWhatsNew() {
 $("whats-new").addEventListener("click", openWhatsNew);
 $("wn-close").addEventListener("click", () => modal.close());
 modal.addEventListener("click", (e) => { if (e.target === modal) modal.close(); }); // click outside
+
+// --- account migration notice -----------------------------------------------
+
+const migrateModal = $<HTMLDialogElement>("migrate-modal");
+$("migrate-more").addEventListener("click", () => migrateModal.showModal());
+$("migrate-close").addEventListener("click", () => migrateModal.close());
+migrateModal.addEventListener("click", (e) => { if (e.target === migrateModal) migrateModal.close(); });
 
 // --- start ------------------------------------------------------------------
 
