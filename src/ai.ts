@@ -5,7 +5,9 @@ export interface Img { mime: string; data: string } // data = base64
 export interface Turn { role: "user" | "assistant"; text: string; images?: Img[] }
 /** What the AI sees for a turn: images aren't sent back, so say one was made. */
 const turnText = (t: Turn) => t.text || (t.images?.length ? "(Mind created an image.)" : "(no text)");
-export interface Result { refused: boolean; truncated: boolean }
+export interface Result { refused: boolean; truncated: boolean; usedWeb: boolean }
+/** Something Mind did besides writing: so far, searching the web. */
+export type OnActivity = (kind: "web") => void;
 
 /** An error with a message that's safe to show the user. */
 export class ChatError extends Error {
@@ -52,9 +54,10 @@ export async function streamReply(
   system: string,
   turns: Turn[],
   onText: (delta: string) => void,
+  onActivity: OnActivity = () => {},
 ): Promise<Result> {
   return provider === "gemini"
-    ? gemini(apiKey, system, turns, onText)
+    ? gemini(apiKey, system, turns, onText, onActivity)
     : claude(apiKey, system, turns, onText);
 }
 
@@ -77,7 +80,7 @@ async function claude(apiKey: string, system: string, turns: Turn[], onText: (d:
     });
     stream.on("text", onText);
     const final = await stream.finalMessage();
-    return { refused: final.stop_reason === "refusal", truncated: final.stop_reason === "max_tokens" };
+    return { refused: final.stop_reason === "refusal", truncated: final.stop_reason === "max_tokens", usedWeb: false };
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) throw new ChatError("That API key didn't work. Change it in Settings.", true);
     if (err instanceof Anthropic.PermissionDeniedError) throw new ChatError("This API key isn't allowed to use that model.");
@@ -89,9 +92,10 @@ async function claude(apiKey: string, system: string, turns: Turn[], onText: (d:
 
 // --- Gemini -----------------------------------------------------------------
 
-async function gemini(apiKey: string, system: string, turns: Turn[], onText: (d: string) => void): Promise<Result> {
+async function gemini(apiKey: string, system: string, turns: Turn[], onText: (d: string) => void, onActivity: OnActivity): Promise<Result> {
   // Use the quick model, and fall back to the regular one if this key can't use it.
-  const request = async (model: string) => {
+  // Google Search is built in to Gemini keys, so Mind can look things up when it needs to.
+  const request = async (model: string, search = true) => {
     try {
       return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
         method: "POST",
@@ -99,6 +103,7 @@ async function gemini(apiKey: string, system: string, turns: Turn[], onText: (d:
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: turnText(t) }] })),
+          ...(search ? { tools: [{ google_search: {} }] } : {}),
         }),
       });
     } catch {
@@ -113,12 +118,17 @@ async function gemini(apiKey: string, system: string, turns: Turn[], onText: (d:
     console.info(`Mind: ${model} failed (${res.status}), trying ${GEMINI_MODEL}`);
     res = await request((model = GEMINI_MODEL));
   }
+  if (res.status === 400) {
+    // Maybe this key can't search: try once more without it.
+    const plain = await request(model, false);
+    if (plain.ok) res = plain;
+  }
   let waiting = true;
 
   if (!res.ok) await geminiFail(res);
   if (!res.body) throw new Error("Couldn't read the reply.");
 
-  const result: Result = { refused: false, truncated: false };
+  const result: Result = { refused: false, truncated: false, usedWeb: false };
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -129,6 +139,10 @@ async function gemini(apiKey: string, system: string, turns: Turn[], onText: (d:
     try { chunk = JSON.parse(line.slice(5)); } catch { return; }
     if (chunk.promptFeedback?.blockReason) result.refused = true;
     const cand = chunk.candidates?.[0];
+    if (!result.usedWeb && (cand?.groundingMetadata?.webSearchQueries?.length || cand?.groundingMetadata?.groundingChunks?.length)) {
+      result.usedWeb = true;
+      onActivity("web");
+    }
     for (const part of cand?.content?.parts ?? []) {
       if (typeof part.text !== "string") continue;
       if (waiting) console.info(`Mind: ${model} started replying after ${((performance.now() - started) / 1000).toFixed(1)}s`);

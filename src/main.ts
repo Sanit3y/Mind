@@ -6,7 +6,7 @@ import { Tinkz } from "./tinkz";
 import { lock, unlock } from "./vault";
 import { authPassword, signIn } from "./auth";
 import { createLoader } from "./loader";
-import { ACTIVITY, WAITING, WRITING, pick, type Activity } from "./statuses";
+import { ACTIVITY, SMART_CONTEXT_NOTE, WEB_NOTE, WAITING, WRITING, pick, type Activity } from "./statuses";
 import { DEFAULT_MODEL, MODELS, STATUS_URL, type MindModel } from "./models";
 import { listChats, loadTurns, removeAll, removeChat, saveChat, type Chat, type ChatMeta } from "./history";
 
@@ -445,12 +445,13 @@ async function send(text: string) {
     } else {
       const system = `${SYSTEM}\n\nUser's name: ${userName()}`;
       let got = "";
+      const earlier = history.length > 1; // earlier messages in this chat go along with the new one
       const result = await streamReply(session.provider, session.key, system, history, (delta) => {
         if (!got) reply.cycle(WRITING);
         got += delta;
         reply.body.textContent = got;
         reply.el.scrollIntoView({ block: "end" });
-      });
+      }, () => { if (!got) reply.activity("web"); });
       reply.done();
 
       if (result.refused && !got) {
@@ -460,6 +461,8 @@ async function send(text: string) {
       } else {
         history.push({ role: "assistant", text: got });
         if (result.truncated) reply.body.textContent += "\n\n[Reply cut off: it hit the length limit.]";
+        if (result.usedWeb) reply.starNote(WEB_NOTE);
+        if (earlier) reply.starNote(SMART_CONTEXT_NOTE);
       }
     }
     await persist(chat);

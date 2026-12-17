@@ -21,6 +21,7 @@ export const ACTIVITY: Record<Activity, string[]> = {
 
 /** Shown under a reply, with a star, when it drew on extra context. */
 export const SMART_CONTEXT_NOTE = "Used Smart Context";
+export const WEB_NOTE = "Searched the web";
 
 export const pick = (pool: string[], not = "") => {
   const options = pool.filter((w) => w !== not);
