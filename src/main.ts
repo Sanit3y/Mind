@@ -6,6 +6,7 @@ import { Tinkz } from "./tinkz";
 import { lock, unlock } from "./vault";
 import { authPassword, signIn } from "./auth";
 import { createLoader } from "./loader";
+import { ACTIVITY, WAITING, WRITING, pick, type Activity } from "./statuses";
 import { DEFAULT_MODEL, MODELS, STATUS_URL, type MindModel } from "./models";
 import { listChats, loadTurns, removeAll, removeChat, saveChat, type Chat, type ChatMeta } from "./history";
 
@@ -336,13 +337,23 @@ function newChat() {
   promptEl.focus();
 }
 
-interface Live { el: HTMLElement; body: HTMLElement; setLabel(l: string): void; done(): void }
+interface Live {
+  el: HTMLElement; body: HTMLElement; setLabel(l: string): void; done(): void;
+  /** Rotate the label through playful words from `pool` until done. */
+  cycle(pool: string[]): void;
+  /** Show what Mind is doing with a tool, e.g. "Surfing the Web". */
+  activity(kind: Activity): void;
+  /** Add a starred line under the reply, e.g. "Used Smart Context". */
+  starNote(text: string): void;
+}
 
 /** A chat bubble. Pass `status` (e.g. "Thinking") to show the spinning loader inside it. */
 function addBubble(role: "user" | "assistant", text = "", status = ""): Live {
   const el = document.createElement("div");
   el.className = `bubble ${role}`;
   let setLabel = (_: string) => {};
+  let timer = 0;
+  let word = "";
   let loader: HTMLElement | null = null;
   if (status) {
     const l = createLoader(status);
@@ -356,7 +367,22 @@ function addBubble(role: "user" | "assistant", text = "", status = ""): Live {
   el.append(body);
   messagesEl.append(el);
   el.scrollIntoView({ block: "end" });
-  return { el, body, setLabel, done: () => loader?.remove() };
+  const stop = () => clearInterval(timer);
+  const cycle = (pool: string[]) => {
+    stop();
+    const next = () => setLabel((word = pick(pool, word)));
+    next();
+    timer = window.setInterval(next, 3500);
+  };
+  return {
+    el, body, setLabel, cycle,
+    activity: (kind) => { stop(); setLabel(pick(ACTIVITY[kind])); },
+    starNote: (text) => {
+      const n = Object.assign(document.createElement("div"), { className: "star-note", textContent: `\u2726 ${text}` });
+      el.append(n);
+    },
+    done: () => { stop(); loader?.remove(); },
+  };
 }
 
 function renderImages(parent: HTMLElement, images: Img[]) {
@@ -406,7 +432,8 @@ async function send(text: string) {
 
   addBubble("user", text);
   history.push({ role: "user", text });
-  const reply = addBubble("assistant", "", makeImage ? "Creating image" : "Thinking");
+  const reply = addBubble("assistant", "", makeImage ? "Creating image" : pick(WAITING));
+  if (!makeImage) reply.cycle(WAITING);
 
   try {
     if (makeImage) {
@@ -419,7 +446,7 @@ async function send(text: string) {
       const system = `${SYSTEM}\n\nUser's name: ${userName()}`;
       let got = "";
       const result = await streamReply(session.provider, session.key, system, history, (delta) => {
-        if (!got) reply.setLabel("Responding");
+        if (!got) reply.cycle(WRITING);
         got += delta;
         reply.body.textContent = got;
         reply.el.scrollIntoView({ block: "end" });
