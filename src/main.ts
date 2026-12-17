@@ -581,7 +581,17 @@ const offline = $("offline");
 const offlineTinkz = new Tinkz();
 $("offline-tinkz").append(offlineTinkz.stage);
 
-let currentModel: MindModel = MODELS.find((m) => m.id === localStorage.getItem(STORE_MODEL) && m.ready) ?? DEFAULT_MODEL;
+// Models with a time limit count your use on this device (see tickUsage).
+const usedKey = (m: MindModel) => `mind.used.${m.id}`;
+const usedMs = (m: MindModel) => Number(localStorage.getItem(usedKey(m))) || 0;
+const timeLeft = (m: MindModel) => (m.limitMs ? Math.max(0, m.limitMs - usedMs(m)) : Infinity);
+const usable = (m: MindModel) => m.ready && timeLeft(m) > 0;
+const leftText = (ms: number) => {
+  const mins = Math.ceil(ms / 60000);
+  return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+};
+
+let currentModel: MindModel = MODELS.find((m) => m.id === localStorage.getItem(STORE_MODEL) && usable(m)) ?? DEFAULT_MODEL;
 let wantedModel: MindModel = currentModel; // the one that couldn't connect
 let retryTimer = 0;
 
@@ -596,7 +606,10 @@ function renderModelMenu() {
     item.className = m.id === currentModel.id ? "on" : "";
     item.append(
       Object.assign(document.createElement("span"), { className: "mn", textContent: m.name }),
-      Object.assign(document.createElement("span"), { className: "mb", textContent: m.blurb }),
+      Object.assign(document.createElement("span"), {
+        className: "mb",
+        textContent: !m.limitMs ? m.blurb : timeLeft(m) > 0 ? `${m.blurb} ${leftText(timeLeft(m))} left.` : "Your preview time is used up.",
+      }),
     );
     item.addEventListener("click", () => pickModel(m));
     modelMenu.append(item);
@@ -604,12 +617,15 @@ function renderModelMenu() {
 }
 
 function toggleModelMenu(open = modelMenu.hidden) {
+  if (open) renderModelMenu(); // refresh the time left
   modelMenu.hidden = !open;
   modelBtn.setAttribute("aria-expanded", String(open));
 }
 
 function pickModel(m: MindModel) {
   toggleModelMenu(false);
+  if (m.ready && timeLeft(m) === 0) return showTimeUp(m);
+  if (m.ready && m.notice && m.id !== currentModel.id) return showModelNotice(m);
   if (m.ready) {
     currentModel = m;
     localStorage.setItem(STORE_MODEL, m.id);
@@ -618,6 +634,60 @@ function pickModel(m: MindModel) {
   }
   showDisconnected(m);
 }
+
+const noticeModal = $<HTMLDialogElement>("model-notice");
+let noticeFor: MindModel | null = null;
+
+function showModelNotice(m: MindModel) {
+  noticeFor = m;
+  $("mn-title").textContent = m.notice!.title;
+  $("mn-body").replaceChildren(...m.notice!.body.map((t) => Object.assign(document.createElement("p"), { textContent: t })));
+  $("mn-use").hidden = false;
+  $("mn-use").textContent = `Use ${m.name}`;
+  $("mn-stay").textContent = `Stay on ${currentModel.name}`;
+  noticeModal.showModal();
+}
+
+function showTimeUp(m: MindModel) {
+  noticeFor = null;
+  $("mn-title").textContent = `${m.name} time is up`;
+  $("mn-body").replaceChildren(
+    Object.assign(document.createElement("p"), {
+      textContent: `You've used all the time ${m.name} allows on this device. Mind has you on ${DEFAULT_MODEL.name}, which has no time limit.`,
+    }),
+  );
+  $("mn-use").hidden = true;
+  $("mn-stay").textContent = "Got it";
+  if (!noticeModal.open) noticeModal.showModal();
+}
+
+// Counts time while a limited model is selected and Mind is open and in view.
+const TICK = 15_000;
+let lastTick = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  const elapsed = Math.min(now - lastTick, TICK * 2); // a sleeping laptop doesn't count
+  lastTick = now;
+  if (!currentModel.limitMs || document.hidden || screens.chat.hidden) return;
+  localStorage.setItem(usedKey(currentModel), String(usedMs(currentModel) + elapsed));
+  if (timeLeft(currentModel) > 0) return;
+  const used = currentModel;
+  currentModel = DEFAULT_MODEL;
+  localStorage.setItem(STORE_MODEL, DEFAULT_MODEL.id);
+  renderModelMenu();
+  showTimeUp(used);
+}, TICK);
+
+$("mn-use").addEventListener("click", () => {
+  noticeModal.close();
+  if (noticeFor) {
+    currentModel = noticeFor;
+    localStorage.setItem(STORE_MODEL, noticeFor.id);
+    renderModelMenu();
+  }
+});
+$("mn-stay").addEventListener("click", () => noticeModal.close());
+noticeModal.addEventListener("click", (e) => { if (e.target === noticeModal) noticeModal.close(); });
 
 function showDisconnected(m: MindModel) {
   wantedModel = m;

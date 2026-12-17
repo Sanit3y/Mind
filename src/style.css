@@ -24,7 +24,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #welcome { justify-content: flex-start; }
 #welcome > :first-child:not([hidden]), #welcome > [hidden] + .card { margin-top: auto; }
 #welcome > .card { flex: none; margin-bottom: auto; }
-#migrate-modal p { line-height: 1.55; }
+#mn-body p, #migrate-modal p { line-height: 1.55; }
 #migrate-close { font-size: 1.6rem; line-height: 1; padding: 4px 10px; }
 .card {
   width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px;
