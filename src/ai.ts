@@ -58,29 +58,61 @@ export async function streamReply(
 ): Promise<Result> {
   return provider === "gemini"
     ? gemini(apiKey, system, turns, onText, onActivity)
-    : claude(apiKey, system, turns, onText);
+    : claude(apiKey, system, turns, onText, onActivity);
 }
 
 // --- Claude -----------------------------------------------------------------
 
-async function claude(apiKey: string, system: string, turns: Turn[], onText: (d: string) => void): Promise<Result> {
+async function claude(apiKey: string, system: string, turns: Turn[], onText: (d: string) => void, onActivity: OnActivity): Promise<Result> {
   // The key belongs to the user and lives only in their browser.
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const messages: Anthropic.Beta.BetaMessageParam[] = turns.map((t) => ({ role: t.role, content: turnText(t) }));
+  const result: Result = { refused: false, truncated: false, usedWeb: false };
+  let search = true; // dropped if this key's account can't use web search
+  let wrote = false;
+
   try {
-    const stream = client.beta.messages.stream({
-      model: CLAUDE_MODEL,
-      max_tokens: 64000,
-      system,
-      thinking: { type: "adaptive" },
-      output_config: { effort: "medium" },
-      // If a request is declined, the API retries it on a suitable fallback model.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      messages: turns.map((t) => ({ role: t.role, content: turnText(t) })),
-    });
-    stream.on("text", onText);
-    const final = await stream.finalMessage();
-    return { refused: final.stop_reason === "refusal", truncated: final.stop_reason === "max_tokens", usedWeb: false };
+    // A long search can pause the turn; keep going a few times until Claude is done.
+    for (let round = 0; round < 4; round++) {
+      const stream = client.beta.messages.stream({
+        model: CLAUDE_MODEL,
+        max_tokens: 64000,
+        system,
+        thinking: { type: "adaptive" },
+        output_config: { effort: "medium" },
+        // Claude decides when it needs to look something up.
+        ...(search ? { tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 3 }] } : {}),
+        // If a request is declined, the API retries it on a suitable fallback model.
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        messages,
+      });
+      stream.on("text", (d) => { wrote = true; onText(d); });
+      stream.on("streamEvent", (e) => {
+        if (e.type === "content_block_start" && e.content_block.type === "server_tool_use") {
+          result.usedWeb = true;
+          onActivity("web");
+        }
+      });
+      let final;
+      try {
+        final = await stream.finalMessage();
+      } catch (err) {
+        // Maybe web search isn't turned on for this account: try again without it.
+        if (search && !wrote && err instanceof Anthropic.BadRequestError && /web.?search|tool/i.test(err.message)) {
+          console.info("Mind: web search isn't available for this key, continuing without it");
+          search = false;
+          round--;
+          continue;
+        }
+        throw err;
+      }
+      result.refused = final.stop_reason === "refusal";
+      result.truncated = final.stop_reason === "max_tokens";
+      if (final.stop_reason !== "pause_turn") break;
+      messages.push({ role: "assistant", content: final.content });
+    }
+    return result;
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) throw new ChatError("That API key didn't work. Change it in Settings.", true);
     if (err instanceof Anthropic.PermissionDeniedError) throw new ChatError("This API key isn't allowed to use that model.");
